@@ -1,0 +1,409 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using AIRoom.Editing.Authoring;
+
+namespace AIRoom.Edit
+{
+    /// <summary>
+    /// The airoom-edit command line (docs/spec/authoring.md section 2). Standard output carries exactly
+    /// one JSON object; diagnostics go to standard error. Exit codes: 0 success, 1 rejected, 2 usage.
+    /// </summary>
+    internal static class Program
+    {
+        private const int ExitOk = 0;
+        private const int ExitRejected = 1;
+        private const int ExitUsage = 2;
+
+        private const string HelpText =
+            "airoom-edit " + AuthoringPlan.SchemaId + "\n" +
+            "\n" +
+            "Usage:\n" +
+            "  airoom-edit ops\n" +
+            "  airoom-edit apply --project <dir> --plan <file> [--dry-run] [--allow-invalid]\n" +
+            "  airoom-edit export --project <dir> --out <file>\n" +
+            "  airoom-edit install <package> [--library <dir>]\n" +
+            "  airoom-edit play <id> [--version <v>] [--library <dir>]\n" +
+            "  airoom-edit play --package <dir>\n" +
+            "                 [--surface window|pet|wallpaper] [--seconds <n>] [--ready-delay <s>]\n" +
+            "                 [--language <lang>] [--host <exe>] [--player <exe>]\n" +
+            "\n" +
+            "Exit codes: 0 success, 1 rejected, 2 usage.";
+
+        public static int Main(string[] args)
+        {
+            try
+            {
+                Console.OutputEncoding = new UTF8Encoding(false);
+            }
+            catch
+            {
+                // Redirected output is UTF-8 already; a console that rejects the setter still works.
+            }
+
+            try
+            {
+                return Run(args ?? Array.Empty<string>());
+            }
+            catch (Exception ex)
+            {
+                // The one-JSON-object contract must survive even an unexpected failure.
+                WriteResult(Failure("internal_error", ex.Message));
+                return ExitRejected;
+            }
+        }
+
+        private static int Run(string[] args)
+        {
+            if (args.Length == 0) return Usage("a command is required: ops | apply | export | install | play");
+            string command = args[0];
+            if (IsHelp(command))
+            {
+                WriteHelp();
+                return ExitOk;
+            }
+
+            if (string.Equals(command, "ops", StringComparison.Ordinal)) return Ops(args);
+            if (string.Equals(command, "apply", StringComparison.Ordinal)) return Apply(args);
+            if (string.Equals(command, "export", StringComparison.Ordinal)) return Export(args);
+            if (string.Equals(command, "install", StringComparison.Ordinal)) return Install(args);
+            if (string.Equals(command, "play", StringComparison.Ordinal)) return Play(args);
+            return Usage("unknown command: " + command);
+        }
+
+        private static int Ops(string[] args)
+        {
+            if (args.Length > 1)
+            {
+                if (IsHelp(args[1]))
+                {
+                    WriteHelp();
+                    return ExitOk;
+                }
+                return Usage("ops takes no arguments: " + args[1]);
+            }
+
+            var output = new OpsOutput
+            {
+                Schema = AuthoringPlan.SchemaId,
+                Operations = AuthoringCatalog.Describe()
+            };
+            Console.Out.WriteLine(JsonSerializer.Serialize(output, EditJson.Compact));
+            return ExitOk;
+        }
+
+        private static int Apply(string[] args)
+        {
+            string project = null;
+            string planPath = null;
+            bool dryRun = false;
+            bool allowInvalid = false;
+
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i];
+                switch (arg)
+                {
+                    case "--project":
+                        if (!TakeValue(args, ref i, out project)) return Usage("--project requires a directory");
+                        break;
+                    case "--plan":
+                        if (!TakeValue(args, ref i, out planPath)) return Usage("--plan requires a file");
+                        break;
+                    case "--dry-run":
+                        dryRun = true;
+                        break;
+                    case "--allow-invalid":
+                        allowInvalid = true;
+                        break;
+                    case "--help":
+                    case "-h":
+                        WriteHelp();
+                        return ExitOk;
+                    default:
+                        return Usage("unknown option: " + arg);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(project)) return Usage("--project is required");
+            if (string.IsNullOrWhiteSpace(planPath)) return Usage("--plan is required");
+
+            AuthoringPlan plan;
+            CliError planFailure = TryReadPlan(planPath, out plan);
+            if (planFailure != null)
+            {
+                WriteResult(planFailure);
+                return ExitRejected;
+            }
+
+            AuthoringSession session;
+            try
+            {
+                session = AuthoringSession.Open(project);
+            }
+            catch (AuthoringSessionException ex)
+            {
+                return Rejected(ex.Reason, ex.Message);
+            }
+
+            using (session)
+            {
+                AuthoringApplyResult result = session.Apply(plan, dryRun, allowInvalid);
+                WriteResult(result);
+                return result.Ok ? ExitOk : ExitRejected;
+            }
+        }
+
+        private static int Export(string[] args)
+        {
+            string project = null;
+            string output = null;
+
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i];
+                switch (arg)
+                {
+                    case "--project":
+                        if (!TakeValue(args, ref i, out project)) return Usage("--project requires a directory");
+                        break;
+                    case "--out":
+                        if (!TakeValue(args, ref i, out output)) return Usage("--out requires a file");
+                        break;
+                    case "--help":
+                    case "-h":
+                        WriteHelp();
+                        return ExitOk;
+                    default:
+                        return Usage("unknown option: " + arg);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(project)) return Usage("--project is required");
+            if (string.IsNullOrWhiteSpace(output)) return Usage("--out is required");
+
+            ProjectExportResult result = ProjectExporter.Export(project, output);
+            WriteResult(result);
+            return result.Ok ? ExitOk : ExitRejected;
+        }
+
+        private static int Install(string[] args)
+        {
+            string package = null;
+            string library = null;
+
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i];
+                switch (arg)
+                {
+                    case "--library":
+                        if (!TakeValue(args, ref i, out library)) return Usage("--library requires a directory");
+                        break;
+                    case "--help":
+                    case "-h":
+                        WriteHelp();
+                        return ExitOk;
+                    default:
+                        if (arg.StartsWith("--", StringComparison.Ordinal))
+                            return Usage("unknown option: " + arg);
+                        if (package != null) return Usage("install takes exactly one package");
+                        package = arg;
+                        break;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(package)) return Usage("a package path is required");
+
+            ProjectInstallResult result = ProjectInstaller.Install(package, library);
+            WriteResult(result);
+            return result.Ok ? ExitOk : ExitRejected;
+        }
+
+        private static int Play(string[] args)
+        {
+            var options = new PlayOptions();
+            string id = null;
+
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i];
+                switch (arg)
+                {
+                    case "--version":
+                        if (!TakeValue(args, ref i, out var version)) return Usage("--version requires a value");
+                        options.Version = version;
+                        break;
+                    case "--package":
+                        if (!TakeValue(args, ref i, out var package))
+                            return Usage("--package requires a directory");
+                        options.PackageDirectory = package;
+                        break;
+                    case "--library":
+                        if (!TakeValue(args, ref i, out var library))
+                            return Usage("--library requires a directory");
+                        options.LibraryRoot = library;
+                        break;
+                    case "--surface":
+                        if (!TakeValue(args, ref i, out var surface))
+                            return Usage("--surface requires window, pet or wallpaper");
+                        options.Surface = surface;
+                        break;
+                    case "--seconds":
+                        if (!TakeValue(args, ref i, out var seconds) ||
+                            !double.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture,
+                                out var secondsValue))
+                            return Usage("--seconds requires a non-negative number");
+                        options.Seconds = secondsValue;
+                        break;
+                    case "--ready-delay":
+                        if (!TakeValue(args, ref i, out var delay) ||
+                            !double.TryParse(delay, NumberStyles.Float, CultureInfo.InvariantCulture,
+                                out var delayValue))
+                            return Usage("--ready-delay requires a non-negative number");
+                        options.ReadyDelayS = delayValue;
+                        break;
+                    case "--language":
+                        if (!TakeValue(args, ref i, out var language))
+                            return Usage("--language requires a value");
+                        options.Language = language;
+                        break;
+                    case "--host":
+                        if (!TakeValue(args, ref i, out var host))
+                            return Usage("--host requires an executable");
+                        options.HostExecutable = host;
+                        break;
+                    case "--player":
+                        if (!TakeValue(args, ref i, out var player))
+                            return Usage("--player requires an executable");
+                        options.PlayerExecutable = player;
+                        break;
+                    case "--help":
+                    case "-h":
+                        WriteHelp();
+                        return ExitOk;
+                    default:
+                        if (arg.StartsWith("--", StringComparison.Ordinal))
+                            return Usage("unknown option: " + arg);
+                        if (id != null) return Usage("play takes at most one installed package id");
+                        id = arg;
+                        break;
+                }
+            }
+
+            options.Id = id;
+            if (string.IsNullOrWhiteSpace(options.Id) && string.IsNullOrWhiteSpace(options.PackageDirectory))
+                return Usage("play requires an installed package id or --package <dir>");
+
+            var command = new PlaybackCommand();
+            ConsoleCancelEventHandler cancel = (sender, e) =>
+            {
+                e.Cancel = true;
+                command.RequestStop();
+            };
+            Console.CancelKeyPress += cancel;
+            PlayResult result;
+            try
+            {
+                result = command.Run(options);
+            }
+            finally
+            {
+                Console.CancelKeyPress -= cancel;
+            }
+
+            WriteResult(result);
+            return result.Ok ? ExitOk : ExitRejected;
+        }
+
+        private static bool TakeValue(string[] args, ref int index, out string value)
+        {
+            value = null;
+            if (index + 1 >= args.Length) return false;
+            value = args[index + 1];
+            index++;
+            return !string.IsNullOrWhiteSpace(value);
+        }
+
+        /// <summary>Returns null on success, otherwise the rejected result to print.</summary>
+        private static CliError TryReadPlan(string path, out AuthoringPlan plan)
+        {
+            plan = null;
+            string text;
+            try
+            {
+                text = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                return Failure("plan_missing", "could not read the plan: " + ex.Message);
+            }
+
+            try
+            {
+                plan = JsonSerializer.Deserialize<AuthoringPlan>(text, EditJson.Compact);
+            }
+            catch (JsonException ex)
+            {
+                return Failure("invalid_json", ex.Message);
+            }
+
+            if (plan == null) return Failure("invalid_plan", "plan is empty");
+            return null;
+        }
+
+        private static int Usage(string message)
+        {
+            Console.Error.WriteLine("airoom-edit: " + message);
+            Console.Error.WriteLine(HelpText);
+            WriteResult(Failure("usage", message));
+            return ExitUsage;
+        }
+
+        private static int Rejected(string error, string message)
+        {
+            WriteResult(Failure(error, message));
+            return ExitRejected;
+        }
+
+        private static CliError Failure(string error, string message)
+        {
+            return new CliError { Ok = false, Error = error, Message = message };
+        }
+
+        private static void WriteResult(object result)
+        {
+            Console.Out.WriteLine(JsonSerializer.Serialize(result,
+                result == null ? typeof(object) : result.GetType(), EditJson.Compact));
+        }
+
+        private static void WriteHelp()
+        {
+            Console.Error.WriteLine(HelpText);
+        }
+
+        private static bool IsHelp(string arg)
+        {
+            return string.Equals(arg, "--help", StringComparison.Ordinal) ||
+                   string.Equals(arg, "-h", StringComparison.Ordinal);
+        }
+
+        private sealed class OpsOutput
+        {
+            public string Schema { get; set; }
+            public List<AuthoringOperationInfo> Operations { get; set; }
+        }
+
+        /// <summary>Usage and plan-read failures that are not tied to an apply, export, install or play result.</summary>
+        private sealed class CliError
+        {
+            public string Schema { get; set; } = "airoom.edit-cli/0.1";
+            public bool Ok { get; set; }
+            public string Error { get; set; }
+            public string Message { get; set; }
+        }
+    }
+}

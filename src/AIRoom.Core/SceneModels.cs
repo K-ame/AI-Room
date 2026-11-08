@@ -1,0 +1,218 @@
+using System.Collections.Generic;
+
+namespace AIRoom.Core
+{
+    // =====================================================================
+    //  Scene definition  (scene.airoom.json, v0.2 target, pure data)
+    //  Normative behavior: docs/spec/scene-composition.md
+    // =====================================================================
+
+    public static class SceneSchemas
+    {
+        public const string Scene = "airoom.scene/0.1";
+        public const string RoomV1 = "airoom.room/0.1";
+        public const string RoomV2 = "airoom.room/0.2";
+    }
+
+    public class SceneDefinition
+    {
+        public string Schema { get; set; }
+        public SceneEnvironment Environment { get; set; }
+        public List<SceneInstance> Instances { get; set; } = new List<SceneInstance>();
+        public List<SceneLight> Lights { get; set; } = new List<SceneLight>();
+    }
+
+    public class SceneEnvironment
+    {
+        public string AmbientColor { get; set; }
+        public float? AmbientIntensity { get; set; }
+        /// <summary>Optional package-relative image path; empty falls back to the ambient color.</summary>
+        public string Sky { get; set; }
+        public SceneFog Fog { get; set; }
+        public float? Exposure { get; set; }
+    }
+
+    public class SceneFog
+    {
+        public string Color { get; set; }
+        public float? Density { get; set; }
+    }
+
+    public class SceneInstance
+    {
+        public string Id { get; set; }
+        /// <summary>Package-relative glTF/GLB path.</summary>
+        public string Asset { get; set; }
+        /// <summary>Node path inside the asset; empty means the asset root.</summary>
+        public string Node { get; set; }
+        /// <summary>Another instance id, or empty for a root instance.</summary>
+        public string Parent { get; set; }
+        /// <summary>[x, y, z] in meters.</summary>
+        public float[] Pos { get; set; }
+        /// <summary>[x, y, z] in degrees, applied Y-X-Z.</summary>
+        public float[] RotEulerDeg { get; set; }
+        /// <summary>[x, y, z]; every component must be greater than zero.</summary>
+        public float[] Scale { get; set; }
+        /// <summary>Defaults to true.</summary>
+        public bool Visible { get; set; } = true;
+        public List<MaterialOverrideDef> MaterialOverrides { get; set; }
+    }
+
+    public class MaterialOverrideDef
+    {
+        /// <summary>glTF node or material name.</summary>
+        public string Node { get; set; }
+        /// <summary>#RRGGBB.</summary>
+        public string BaseColor { get; set; }
+        /// <summary>#RRGGBB.</summary>
+        public string EmissiveColor { get; set; }
+        public float? EmissiveIntensity { get; set; }
+        public float? Roughness { get; set; }
+        public float? Metallic { get; set; }
+    }
+
+    public class SceneLight
+    {
+        public string Id { get; set; }
+        /// <summary>ambient | directional | point | spot</summary>
+        public string Type { get; set; }
+        /// <summary>[x, y, z] in meters; not used by ambient.</summary>
+        public float[] Pos { get; set; }
+        /// <summary>[x, y, z] in degrees; one of rotation or look_at for directional/spot.</summary>
+        public float[] RotEulerDeg { get; set; }
+        /// <summary>[x, y, z] in meters; alternative to rot_euler_deg.</summary>
+        public float[] LookAt { get; set; }
+        /// <summary>#RRGGBB.</summary>
+        public string ColorSrgb { get; set; }
+        public float? Intensity { get; set; }
+        /// <summary>Point/spot only; must be greater than zero.</summary>
+        public float? RangeM { get; set; }
+        /// <summary>Spot only; degrees in [1, 179].</summary>
+        public float? SpotAngleDeg { get; set; }
+        public bool Shadows { get; set; }
+    }
+
+    public static class SceneIds
+    {
+        /// <summary>Scene ids are ASCII letters, digits, underscore and hyphen.</summary>
+        public static bool IsValid(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            foreach (char c in id)
+            {
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                          || c == '_' || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>Package-relative path rules for scene assets (scene-composition.md R-SC-2, R-SC-7).</summary>
+    public static class ScenePaths
+    {
+        public const int MaxLength = 200;
+
+        private static readonly string[] ModelExtensions = { ".glb", ".gltf" };
+        private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".webp" };
+        private static readonly string[] AudioExtensions = { ".ogg", ".wav" };
+
+        public static bool IsSafeModel(string path)
+        {
+            return IsSafe(path, ModelExtensions, false);
+        }
+
+        public static bool IsSafeImage(string path)
+        {
+            return IsSafe(path, ImageExtensions, false);
+        }
+
+        public static bool IsSafeAudio(string path)
+        {
+            return IsSafe(path, AudioExtensions, false);
+        }
+
+        /// <summary>
+        /// A body, prop or micro-action clip reference. Animations are imported from glTF/VRM assets and are
+        /// addressed by clip id, so the reference may omit a file extension; path safety rules still apply.
+        /// </summary>
+        public static bool IsSafeClip(string path)
+        {
+            return IsSafe(path, null, true);
+        }
+
+        private static bool IsSafe(string path, string[] extensions, bool allowNoExtension)
+        {
+            if (string.IsNullOrEmpty(path) || path.Length > MaxLength) return false;
+            if (path[0] == '/' || path.IndexOf('\\') >= 0) return false;
+            if (path.IndexOf("://", System.StringComparison.Ordinal) >= 0) return false;
+            if (path.Length >= 2 && char.IsLetter(path[0]) && path[1] == ':') return false;
+
+            foreach (char c in path)
+                if (c < 0x20 || c == 0x7F) return false;
+
+            var segments = path.Split('/');
+            foreach (var segment in segments)
+                if (segment.Length == 0 || segment == "." || segment == "..") return false;
+
+            string last = segments[segments.Length - 1];
+            int dot = last.LastIndexOf('.');
+            if (dot < 0) return allowNoExtension;
+            if (dot == 0 || dot == last.Length - 1) return false;
+            if (extensions == null) return true;
+            string extension = last.Substring(dot).ToLowerInvariant();
+            foreach (var allowed in extensions)
+                if (string.Equals(extension, allowed, System.StringComparison.Ordinal)) return true;
+            return false;
+        }
+    }
+
+    public static class SceneLightTypes
+    {
+        public const string Ambient = "ambient";
+        public const string Directional = "directional";
+        public const string Point = "point";
+        public const string Spot = "spot";
+
+        public static readonly string[] All = { Ambient, Directional, Point, Spot };
+    }
+
+    public enum SceneIssueSeverity
+    {
+        Error,
+        Warning
+    }
+
+    /// <summary>One scene problem. Errors block export; warnings need author confirmation.</summary>
+    public sealed class SceneIssue
+    {
+        public string Code { get; set; }
+        public string Path { get; set; }
+        public string Message { get; set; }
+        public SceneIssueSeverity Severity { get; set; }
+
+        public override string ToString()
+        {
+            return string.IsNullOrEmpty(Path) ? Code + ": " + Message : Code + " [" + Path + "]: " + Message;
+        }
+    }
+
+    public static class SceneIssueCodes
+    {
+        public const string SchemaUnsupported = "schema_unsupported";
+        public const string IdInvalid = "id_invalid";
+        public const string DuplicateId = "duplicate_id";
+        public const string AssetInvalid = "asset_invalid";
+        public const string AssetMissing = "asset_missing";
+        public const string ParentMissing = "parent_missing";
+        public const string ParentCycle = "parent_cycle";
+        public const string TransformInvalid = "transform_invalid";
+        public const string MaterialInvalid = "material_invalid";
+        public const string LightInvalid = "light_invalid";
+        public const string TooManyLights = "too_many_lights";
+        public const string AmbientDuplicate = "ambient_duplicate";
+        public const string EnvironmentInvalid = "environment_invalid";
+        public const string MissingSceneInstance = "missing_scene_instance";
+        public const string HiddenInstanceReferenced = "hidden_instance_referenced";
+    }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Warm Studio",
+  "shadowColor": "#6A5878",
+  "shadowThreshold": 0.45,
+  "shadowSoftness": 0.045,
+  "rimColor": "#FFE0B8",
+  "rimPower": 5.0,
+  "rimIntensity": 0.35,
+  "specColor": "#FFFFFF",
+  "specIntensity": 0.3,
+  "specThreshold": 0.4,
+  "specSoftness": 0.03,
+  "specPower": 128.0,
+  "outlineColor": "#221A2B",
+  "outlineWidth": 0.012,
+  "ambientColor": "#C6D0E8",
+  "ambientIntensity": 0.5
+}

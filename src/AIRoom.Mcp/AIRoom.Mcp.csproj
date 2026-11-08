@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>AIRoom.Mcp</RootNamespace>
+    <AssemblyName>airoom-mcp</AssemblyName>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Single source of truth for the tool definitions. Do not copy them into code. -->
+    <EmbeddedResource Include="..\..\schemas\tools.json" LogicalName="tools.json" />
+  </ItemGroup>
+
+</Project>

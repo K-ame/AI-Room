@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Engine-independent core. Targets netstandard2.1 + C# 9 so it can be dropped into Unity. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>AIRoom.Core</RootNamespace>
+    <AssemblyName>AIRoom.Core</AssemblyName>
+    <Version>0.1.0</Version>
+    <Authors>AI Room contributors</Authors>
+    <Description>AI Room World Core: engine-independent room model, activity scheduler and agent tool API.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

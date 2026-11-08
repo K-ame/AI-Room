@@ -1,0 +1,1075 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using AIRoom.Core;
+using AIRoom.Packaging;
+using AIRoom.Presentation;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace AIRoom.Unity
+{
+    /// <summary>
+    /// Window-surface playback for the M2 vertical slice:
+    /// load one package -> instantiate scene -> create room cameras -> poll Host GET /state -> present.
+    /// The player never writes world state; pausing stops presentation locally while the Host continues.
+    /// </summary>
+    [DefaultExecutionOrder(-1000)]
+    public sealed class AIRoomPlayer : MonoBehaviour
+    {
+        /// <summary>
+        /// Exit code that tells a supervising desktop shell "my window was destroyed, start me again".
+        /// Mirrored by <c>PlaybackSession</c> in the shell; Ctrl+Alt+Q quits with 0 and never restarts.
+        /// </summary>
+        public const int WindowLostExitCode = 3;
+
+        /// <summary>Standalone players restart themselves at most this many times in a row.</summary>
+        private const int MaxSelfRelaunchCount = 3;
+
+        /// <summary>
+        /// On-demand interval used while nobody can see the room. One frame per million player-loop
+        /// frames is, for all practical purposes, no rendering; the last frame stays on screen
+        /// (R-PERF-9). Zero restores the normal target frame rate.
+        /// </summary>
+        private const int StopRenderFrameInterval = 1000000;
+
+        /// <summary>How long the pause layer stays on screen before rendering stops.</summary>
+        private const float PauseRenderGraceSeconds = 0.35f;
+
+        /// <summary>
+        /// Player-loop rate while stopped: low enough to idle (R-PERF-10), high enough that the
+        /// pause card still reacts to a click. 4 Hz caps the input delay at about 250 ms.
+        /// </summary>
+        private const int StoppedFrameRate = 4;
+
+        /// <summary>Remembers the monitor-wall choice between launches.</summary>
+        private const string WallPrefKey = "airoom.monitorwall";
+
+        private PlaybackOptions _options;
+        private UnityJsonCodec _json;
+        private LoadedPackage _package;
+        private SceneBuilder _builder;
+        private SceneBuildResult _scene;
+        private RoomCameraRig _cameras;
+        private RuntimeCameraDirector _cameraDirector;
+        private PlaybackAudio _audio;
+        private PostFxRig _postFx;
+        private CharacterView _character;
+        private HostClient _host;
+        private PlaybackOverlay _overlay;
+        private PlaybackSurface _surface;
+        private PlaybackViewModel _view;
+        private Transform _root;
+        private WorldSnapshot _snapshot;
+        private bool _loading = true;
+        private bool _ready;
+        private bool _paused;
+        private bool _failed;
+        private string _error;
+        private string _loadingText;
+        private string _hostError;
+        private float _fps = 60f;
+        private float _startedAt;
+        private bool _autoPauseDone;
+        private bool _autoResumeDone;
+        private bool _captureStarted;
+        private bool _observerReported;
+        private bool _hovering = true;
+        private bool _surfaceVisible = true;
+        private bool _renderStopped;
+        private float _renderStopAt;
+        private float _nextStopProbe;
+        private bool _resnap;
+        private MonitorWall _wall;
+        private bool _wallWanted;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Bootstrap()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            if (EditorViewportOptions.IsRequested(args))
+            {
+                if (FindFirstObjectByType<EditorViewportClient>() != null) return;
+                var viewport = new GameObject("AIRoomEditorViewport");
+                DontDestroyOnLoad(viewport);
+                viewport.AddComponent<EditorViewportClient>();
+                return;
+            }
+
+            if (FindFirstObjectByType<AIRoomPlayer>() != null) return;
+            var go = new GameObject("AIRoomPlayer");
+            DontDestroyOnLoad(go);
+            go.AddComponent<AIRoomPlayer>();
+        }
+
+        private void Awake()
+        {
+            Application.runInBackground = true;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+            _options = PlaybackOptions.Parse(Environment.GetCommandLineArgs());
+            if (string.IsNullOrEmpty(_options.PackageDirectory))
+            {
+                string fromEnvironment = Environment.GetEnvironmentVariable("AIROOM_PACKAGE");
+                if (!string.IsNullOrEmpty(fromEnvironment)) _options.PackageDirectory = fromEnvironment;
+                else _options.PackageDirectory = FindSamplePackage();
+            }
+            if (string.IsNullOrEmpty(_options.HostUrl))
+                _options.HostUrl = Environment.GetEnvironmentVariable("AIROOM_HOST_URL") ?? "http://127.0.0.1:8765";
+            if (string.IsNullOrEmpty(_options.TokenFile))
+                _options.TokenFile = Environment.GetEnvironmentVariable("AIROOM_TOKEN_FILE")
+                                     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".airoom", "token");
+
+            PlayerText.Initialize(_options.Language);
+            _loadingText = PlayerText.T("player.loading.package");
+            _json = new UnityJsonCodec();
+            _view = new PlaybackViewModel();
+            _surface = new PlaybackSurface(_options.DisplayMode, _options.Width, _options.Height);
+            if (_options.SurfaceInvalid)
+                Debug.LogWarning("[AIRoom] surface: unknown value, using window.");
+            PlaybackSurfaceKind kind = _surface.Resolve(_options.Surface);
+            if (kind != PlaybackSurfaceKind.Window && !PlaybackSurface.SupportsWindowShells)
+            {
+                Debug.LogWarning("[AIRoom] surface: window shells need the Windows player, using window.");
+                kind = PlaybackSurfaceKind.Window;
+            }
+            _surface.VisibilityChanged += OnSurfaceVisibility;
+            _surface.ExpandRequested += ExpandToWindow;
+            _surface.PauseToggleRequested += TogglePaused;
+            _surface.SwitchToWindowRequested += ExpandToWindow;
+            _surface.MonitorWallToggleRequested += ToggleWall;
+            _surface.QuitRequested += Quit;
+            _surface.WindowLost += OnSurfaceWindowLost;
+            if (!_surface.Apply(kind) && kind == PlaybackSurfaceKind.Wallpaper)
+                Debug.LogWarning("[AIRoom] surface: wallpaper unavailable, using window.");
+            ApplySurfaceFrameRate(_surface.Kind);
+
+            _overlay = new PlaybackOverlay(() => SetPaused(false), Quit, NextCamera,
+                () => SwitchSurface(PlaybackSurfaceKind.Pet),
+                () => SwitchSurface(PlaybackSurfaceKind.Wallpaper),
+                ExpandToWindow, ToggleWall, SelectWallCamera);
+            _startedAt = Time.realtimeSinceStartup;
+        }
+
+        private async void Start()
+        {
+            try
+            {
+                await LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                Fail(ex.Message);
+            }
+        }
+
+        private async System.Threading.Tasks.Task LoadAsync()
+        {
+            if (string.IsNullOrEmpty(_options.PackageDirectory))
+            {
+                Fail(PlayerText.T("player.error.noPackage"));
+                return;
+            }
+
+            _loadingText = PlayerText.T("player.loading.verify");
+            _package = PackageSceneLoader.Load(_options.PackageDirectory, _json);
+            foreach (var issue in _package.Issues)
+                Debug.LogWarning("[AIRoom] package: " + issue);
+            if (_package.Issues.Exists(IsFatal))
+            {
+                Fail(PlayerText.F("player.error.packageInvalid", ("issues", SummarizeIssues(_package.Issues))));
+                return;
+            }
+
+            var root = new GameObject("PlaybackRoot");
+            DontDestroyOnLoad(root);
+            _root = root.transform;
+
+            _builder = new SceneBuilder(_package, _root);
+            _loadingText = PlayerText.T("player.loading.scene");
+            _scene = await _builder.BuildAsync();
+            foreach (string warning in _scene.Warnings)
+                Debug.LogWarning("[AIRoom] scene: " + warning);
+
+            _loadingText = PlayerText.T("player.loading.cameras");
+            Color background = BackgroundColor(_package.Scene);
+            _cameras = new RoomCameraRig();
+            _cameras.Build(_package.Room, _scene, background, _root);
+            _wall = new MonitorWall(_cameras);
+            _wallWanted = _options.Wall || PlayerPrefs.GetInt(WallPrefKey, 0) != 0;
+            _cameraDirector = new RuntimeCameraDirector(_package.Room, ActivateDirectedCamera);
+            if (!string.IsNullOrEmpty(_options.CameraId)) _cameras.Activate(_options.CameraId);
+
+            _postFx = new PostFxRig();
+            _postFx.Build(_package.Scene, _root);
+
+            _character = new CharacterView(_root);
+            string avatarPath = ResolveAvatarPath(_package);
+            if (!string.IsNullOrEmpty(avatarPath))
+            {
+                _loadingText = PlayerText.T("player.loading.character");
+                if (!await _character.TryLoadAvatarAsync(avatarPath))
+                    Debug.LogWarning("[AIRoom] avatar: using the proxy body.");
+            }
+            if (_character.HasAvatar)
+            {
+                _loadingText = PlayerText.T("player.loading.clips");
+                await _character.PrepareClipsAsync(_package.Clips, _package.Room, _package.Directory, avatarPath);
+            }
+
+            _loadingText = PlayerText.T("player.loading.audio");
+            _audio = PlaybackAudio.Create(_root, _package.Directory, _package.Room);
+            await _audio.LoadAsync();
+
+            _host = new HostClient(_options.HostUrl, _options.TokenFile, _json);
+            if (!_host.IsConfigured)
+            {
+                _hostError = _host.LastError;
+                Debug.LogWarning("[AIRoom] host: " + _hostError);
+            }
+
+            _loading = false;
+            _ready = true;
+            _startedAt = Time.realtimeSinceStartup;
+            ApplyWallState();
+            StartCoroutine(StateLoop());
+            StartCoroutine(ReportObserver(true));
+            Debug.Log("[AIRoom] PLAYBACK READY package=" + _package.Directory +
+                      " instances=" + _scene.Instances.Count +
+                      " proxies=" + _scene.Proxies +
+                      " cameras=" + _cameras.Count +
+                      " wall=" + (_wall != null && _wall.Shown ? "on" : "off"));
+            LogCameraDiagnostics();
+            if (_options.Stats)
+            {
+                LogRenderStats();
+                StartCoroutine(LogFrameTiming());
+            }
+        }
+
+        private void LogCameraDiagnostics()
+        {
+            Camera active = _cameras != null ? _cameras.Active : null;
+            if (active == null || _scene == null) return;
+            Vector3 position = active.transform.position;
+            Vector3 euler = active.transform.eulerAngles;
+            Debug.Log("[AIRoom] camera " + active.name + " pos=" + Format(position) +
+                      " euler=" + Format(euler) + " fov=" + active.fieldOfView);
+            string[] keys = { "room_shell", "desk_main", "desk_chair", "cam_rig", "sofa_01" };
+            foreach (string key in keys)
+            {
+                Vector3 pivot;
+                if (!_scene.Pivots.TryGetValue(key, out pivot)) continue;
+                Vector3 screen = active.WorldToScreenPoint(pivot);
+                Debug.Log("[AIRoom] pivot " + key + " world=" + Format(pivot) +
+                          " screen=" + Mathf.RoundToInt(screen.x) + "," + Mathf.RoundToInt(screen.y) +
+                          " depth=" + screen.z.ToString("0.00"));
+            }
+        }
+
+        private static string Format(Vector3 value)
+        {
+            return "(" + value.x.ToString("0.00") + ", " + value.y.ToString("0.00") + ", " +
+                   value.z.ToString("0.00") + ")";
+        }
+
+        /// <summary>
+        /// One-shot scene budget snapshot for performance acceptance (--stats). Draw calls are
+        /// counted per submesh plus the shadow-caster and MToon outline passes; URP uses no depth
+        /// prepass with this asset. The total is an upper bound, excluding post-processing and UI.
+        /// </summary>
+        private void LogRenderStats()
+        {
+            Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var seenMeshes = new HashSet<Mesh>();
+            var seenMaterials = new HashSet<Material>();
+            long triangles = 0;
+            int submeshes = 0;
+            int shadowDraws = 0;
+            int outlineDraws = 0;
+            int activeRenderers = 0;
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                Material[] materials = renderer.sharedMaterials;
+                Mesh mesh = null;
+                if (renderer is SkinnedMeshRenderer skinned) mesh = skinned.sharedMesh;
+                else
+                {
+                    MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                    if (filter != null) mesh = filter.sharedMesh;
+                }
+
+                int draws = mesh != null ? mesh.subMeshCount : materials.Length;
+                if (draws <= 0) continue;
+                activeRenderers++;
+                submeshes += draws;
+                if (mesh != null && seenMeshes.Add(mesh))
+                {
+                    for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                        triangles += mesh.GetIndexCount(submesh) / 3;
+                }
+
+                for (int submesh = 0; submesh < draws; submesh++)
+                {
+                    Material material = materials.Length == 0
+                        ? null
+                        : materials[Mathf.Min(submesh, materials.Length - 1)];
+                    if (material == null) continue;
+                    seenMaterials.Add(material);
+                    if (material.shader != null &&
+                        string.Equals(material.shader.name, AirRoomVrmMaterialGenerator.MToonShaderName,
+                            StringComparison.Ordinal) &&
+                        material.GetFloat("_OutlineWidthMode") >= 0.5f &&
+                        material.GetShaderPassEnabled("MToonOutline"))
+                        outlineDraws++;
+                }
+
+                if (renderer.shadowCastingMode != ShadowCastingMode.Off) shadowDraws += draws;
+            }
+
+            Debug.Log("[AIRoom] stats scene: renderers=" + activeRenderers +
+                      " submeshes=" + submeshes +
+                      " materials=" + seenMaterials.Count +
+                      " triangles=" + triangles +
+                      " shadowDraws=" + shadowDraws +
+                      " outlineDraws=" + outlineDraws +
+                      " estimatedDrawCalls=" + (submeshes + shadowDraws + outlineDraws) +
+                      " (+sky/post/ui)");
+            if (_wall != null && _wall.Shown)
+                Debug.Log("[AIRoom] stats wall: views=" + _wall.ViewCount +
+                          " layout=" + _wall.LayoutName +
+                          " tile=" + _wall.TileWidth + "x" + _wall.TileHeight);
+        }
+
+        private IEnumerator LogFrameTiming()
+        {
+            // The first seconds include shader warm-up and avatar upload; measure after that.
+            yield return new WaitForSecondsRealtime(5f);
+            if (!FrameTimingManager.IsFeatureEnabled())
+            {
+                Debug.Log("[AIRoom] stats: FrameTimingManager is disabled in this build.");
+                yield break;
+            }
+
+            var timings = new FrameTiming[1];
+            float cpu = 0f;
+            float main = 0f;
+            float renderThread = 0f;
+            float wait = 0f;
+            float gpu = 0f;
+            int samples = 0;
+            float until = Time.realtimeSinceStartup + 3f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                if (FrameTimingManager.GetLatestTimings(1, timings) > 0)
+                {
+                    cpu += (float)timings[0].cpuFrameTime;
+                    main += (float)timings[0].cpuMainThreadFrameTime;
+                    renderThread += (float)timings[0].cpuRenderThreadFrameTime;
+                    wait += (float)timings[0].cpuMainThreadPresentWaitTime;
+                    gpu += (float)timings[0].gpuFrameTime;
+                    samples++;
+                }
+                yield return null;
+            }
+            if (samples == 0)
+                Debug.Log("[AIRoom] stats: no frame timing samples.");
+            else
+                Debug.Log("[AIRoom] stats frame: cpuMs=" + (cpu / samples).ToString("0.00") +
+                          " mainMs=" + (main / samples).ToString("0.00") +
+                          " renderThreadMs=" + (renderThread / samples).ToString("0.00") +
+                          " presentWaitMs=" + (wait / samples).ToString("0.00") +
+                          " gpuMs=" + (gpu / samples).ToString("0.00") +
+                          " samples=" + samples);
+        }
+
+        private void Fail(string message)
+        {
+            _loading = false;
+            _failed = true;
+            _error = message;
+            Debug.LogError("[AIRoom] " + message);
+        }
+
+        private IEnumerator StateLoop()
+        {
+            while (true)
+            {
+                if (_host != null)
+                {
+                    var request = _host.FetchStateAsync();
+                    yield return new WaitUntil(() => request.IsCompleted);
+
+                    if (request.IsFaulted)
+                    {
+                        string error = request.Exception.GetBaseException().Message;
+                        if (!string.Equals(_hostError, error, StringComparison.Ordinal))
+                            Debug.LogWarning("[AIRoom] host: " + error);
+                        _hostError = error;
+                    }
+                    else if (request.Result == null)
+                    {
+                        _hostError = PlayerText.T("player.error.emptyState");
+                    }
+                    else
+                    {
+                        bool first = _snapshot == null;
+                        _snapshot = request.Result;
+                        _hostError = null;
+                        if (_cameraDirector != null)
+                            _cameraDirector.Observe(_snapshot, DateTime.UtcNow);
+                        if (_audio != null)
+                            _audio.Observe(_snapshot, DateTime.UtcNow);
+                        if (first && _character != null && _scene != null)
+                            _character.Apply(_snapshot, _package.Room, _scene, _cameras, 0f, true);
+                    }
+                }
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+        }
+
+        private IEnumerator ReportObserver(bool present)
+        {
+            if (_host == null) yield break;
+            var request = _host.SetObserverAsync(present);
+            yield return new WaitUntil(() => request.IsCompleted);
+            if (request.IsFaulted)
+            {
+                string error = request.Exception.GetBaseException().Message;
+                Debug.LogWarning("[AIRoom] observer: " + error);
+                _hostError = error;
+            }
+            else
+            {
+                _observerReported = present;
+            }
+        }
+
+        private void Update()
+        {
+            float delta = Time.unscaledDeltaTime;
+            if (delta > 0f) _fps = Mathf.Lerp(_fps, 1f / delta, 0.08f);
+
+            bool pet = _surface != null && _surface.IsPet;
+            bool noHud = pet || (_surface != null && _surface.IsWallpaper);
+            if (_surface != null)
+            {
+                _hovering = _surface.CursorInside();
+                bool overButtons = false;
+                if (pet && _hovering && !_loading && string.IsNullOrEmpty(_error))
+                {
+                    Vector2 guiMouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                    overButtons = PetButtons.Hits(guiMouse, Screen.width);
+                }
+                _surface.Update(overButtons);
+            }
+
+            // The pet and wallpaper surfaces have no HUD: Esc, camera keys and camera numbers belong
+            // to the window; the wallpaper is controlled from its tray icon and global hotkeys.
+            if (_ready && !_failed && !noHud)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) SetPaused(!_paused);
+                if (Input.GetKeyDown(KeyCode.C)) NextCamera();
+                if (Input.GetKeyDown(KeyCode.V)) ToggleWall();
+                if (Input.GetKeyDown(KeyCode.LeftBracket)) CycleCamera(-1);
+                if (Input.GetKeyDown(KeyCode.RightBracket)) CycleCamera(1);
+                for (int i = 0; i < 9; i++)
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) ActivateCamera(i);
+                if (_audio != null)
+                {
+                    if (Input.GetKeyDown(KeyCode.M)) _audio.ToggleMuted();
+                    if (Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus))
+                        _audio.AdjustMasterVolume(-0.1f);
+                    if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus))
+                        _audio.AdjustMasterVolume(0.1f);
+                }
+            }
+
+            // The director advances hold_s/dwell timers on the real clock; snapshots only carry events.
+            if (_ready && _cameraDirector != null) _cameraDirector.Tick(DateTime.UtcNow);
+            if (_ready && _audio != null) _audio.Tick(DateTime.UtcNow);
+
+            // Body presentation also stops while nobody can see the room (R-PERF-8); on return it
+            // snaps to the current world state instead of replaying what was missed (ADR-0014).
+            if (_ready && !_paused && _surfaceVisible && _character != null && _snapshot != null)
+            {
+                bool snap = _resnap;
+                _resnap = false;
+                _character.Apply(_snapshot, _package.Room, _scene, _cameras, snap ? 0f : delta, snap);
+            }
+
+            float elapsed = Time.realtimeSinceStartup - _startedAt;
+            if (!_autoPauseDone && _ready && !string.IsNullOrEmpty(_options.AutoPauseAt))
+            {
+                float pauseAt;
+                if (float.TryParse(_options.AutoPauseAt, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out pauseAt) && elapsed >= pauseAt)
+                {
+                    _autoPauseDone = true;
+                    SetPaused(true);
+                    Debug.Log("[AIRoom] AUTO PAUSE at " + pauseAt.ToString("0.0") + "s");
+                }
+            }
+
+            if (!string.IsNullOrEmpty(_options.CapturePath) && (_ready || _failed) && !_captureStarted &&
+                elapsed >= Mathf.Max(0.1f, _options.CaptureDelay))
+            {
+                _captureStarted = true;
+                StartCoroutine(CaptureAndQuit(elapsed));
+            }
+
+            // The wall reads the active camera set by input/director this frame and re-points the
+            // cameras at their tile textures before rendering.
+            if (_wall != null) _wall.Update();
+            if (_surface != null) _surface.Wall = _wall != null && _wall.Shown;
+            UpdateRenderState();
+            ProbeRenderStop();
+            ProbePausedGui();
+        }
+
+        /// <summary>--stats: confirm the engine really skips render frames while stopped.</summary>
+        private void ProbeRenderStop()
+        {
+            if (!_renderStopped || _options == null || !_options.Stats) return;
+            if (Time.unscaledTime < _nextStopProbe) return;
+            _nextStopProbe = Time.unscaledTime + 1f;
+            Debug.Log("[AIRoom] stats stop: willCurrentFrameRender=" +
+                      OnDemandRendering.willCurrentFrameRender +
+                      " frame=" + Time.frameCount + " targetFps=" + Application.targetFrameRate);
+        }
+
+        private int _guiEvents;
+        private int _guiRepaints;
+        private int _guiDraws;
+        private float _nextGuiProbe;
+
+        /// <summary>--stats: prove the pause card reached IMGUI before frames stopped.</summary>
+        private void ProbePausedGui()
+        {
+            if (!_paused || _options == null || !_options.Stats) return;
+            if (Time.unscaledTime < _nextGuiProbe) return;
+            _nextGuiProbe = Time.unscaledTime + 1f;
+            Debug.Log("[AIRoom] stats gui: events=" + _guiEvents + " repaints=" + _guiRepaints +
+                      " draws=" + _guiDraws +
+                      " visible=" + _surfaceVisible + " stopped=" + _renderStopped +
+                      " frame=" + Time.frameCount);
+            _guiEvents = 0;
+            _guiRepaints = 0;
+            _guiDraws = 0;
+        }
+
+        /// <summary>
+        /// Stops drawing when the room has no observer: minimized, cloaked, fully covered or paused.
+        /// The pause layer gets a short grace period so the user sees the card before the last frame
+        /// freezes. World polling and the Host keep running; only rendering stops (R-PERF-9/12).
+        /// </summary>
+        private void UpdateRenderState()
+        {
+            if (!_ready || _loading || _failed) return;
+
+            if (!_surfaceVisible)
+            {
+                SetRenderStopped(true);
+                return;
+            }
+
+            if (!_paused)
+            {
+                SetRenderStopped(false);
+                return;
+            }
+
+            if (_renderStopped) return;
+            if (_renderStopAt <= 0f)
+            {
+                _renderStopAt = Time.unscaledTime + PauseRenderGraceSeconds;
+                return;
+            }
+            if (Time.unscaledTime >= _renderStopAt) SetRenderStopped(true);
+        }
+
+        private void SetRenderStopped(bool stopped)
+        {
+            if (_renderStopped == stopped) return;
+            _renderStopped = stopped;
+            _renderStopAt = 0f;
+            OnDemandRendering.renderFrameInterval = stopped ? StopRenderFrameInterval : 0;
+            Application.targetFrameRate = stopped
+                ? StoppedFrameRate
+                : SurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            _nextStopProbe = 0f;
+            Debug.Log("[AIRoom] rendering " + (stopped ? "stopped" : "resumed") +
+                      " targetFps=" + Application.targetFrameRate +
+                      " t=" + Time.unscaledTime.ToString("0.000"));
+        }
+
+        private IEnumerator CaptureAndQuit(float elapsed)
+        {
+            yield return new WaitForEndOfFrame();
+            string path = Path.GetFullPath(_options.CapturePath);
+            string directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            ScreenCapture.CaptureScreenshot(path);
+            Debug.Log("[AIRoom] CAPTURE " + path + " fps=" + Mathf.RoundToInt(_fps) +
+                      " elapsed=" + elapsed.ToString("0.0") + "s");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Debug.Log("[AIRoom] CAPTURE DONE frames=" + Time.frameCount);
+            Quit();
+        }
+
+        private void SetPaused(bool paused)
+        {
+            if (_paused == paused) return;
+            _paused = paused;
+            if (_surface != null) _surface.Paused = paused;
+            ApplyPresentationState();
+            if (paused)
+            {
+                // Let the pause layer reach the screen before rendering stops.
+                _renderStopAt = Time.unscaledTime + PauseRenderGraceSeconds;
+            }
+            else
+            {
+                _resnap = true;
+                _renderStopAt = 0f;
+                SetRenderStopped(false);
+            }
+            Debug.Log("[AIRoom] presentation " + (paused ? "paused" : "resumed") +
+                      " t=" + Time.unscaledTime.ToString("0.000"));
+            if (_host != null) StartCoroutine(ReportObserver(!paused && _surfaceVisible));
+        }
+
+        /// <summary>
+        /// Audio and body presentation follow the same presence rule as rendering: the room is
+        /// being watched only while it is neither paused nor hidden. World logic is untouched.
+        /// </summary>
+        private void ApplyPresentationState()
+        {
+            if (_audio != null) _audio.SetPaused(_paused || !_surfaceVisible);
+        }
+
+        private void NextCamera()
+        {
+            CycleCamera(1);
+        }
+
+        private void CycleCamera(int delta)
+        {
+            if (_cameras == null) return;
+            int next = _cameras.ActiveIndex + delta;
+            if (_cameras.Count > 0)
+            {
+                next %= _cameras.Count;
+                if (next < 0) next += _cameras.Count;
+            }
+            ActivateCamera(next);
+        }
+
+        /// <summary>
+        /// A camera key is a user override: it wins now, and automatic cues take over again at the next
+        /// world event (RuntimeCameraDirector). Ignored while there is no camera at that index.
+        /// </summary>
+        private void ActivateCamera(int index)
+        {
+            if (_cameras == null || !_cameras.Activate(index)) return;
+            if (_cameraDirector != null) _cameraDirector.NoteManual();
+        }
+
+        private void ActivateDirectedCamera(string cameraId)
+        {
+            if (_cameras == null || !_cameras.Activate(cameraId)) return;
+            string cue = _cameraDirector == null ? null : _cameraDirector.CurrentCueId;
+            Debug.Log("[AIRoom] director camera=" + cameraId + " cue=" + (string.IsNullOrEmpty(cue) ? "-" : cue));
+        }
+
+        /// <summary>
+        /// Toggles the monitor wall (window: V or the pause card; wallpaper: tray or Ctrl+Alt+V).
+        /// The choice persists; a room with fewer than two cameras cannot show a wall.
+        /// </summary>
+        private void ToggleWall()
+        {
+            if (!_ready || _failed || _cameras == null || _cameras.Count < 2) return;
+            _wallWanted = !_wallWanted;
+            PlayerPrefs.SetInt(WallPrefKey, _wallWanted ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyWallState();
+            Debug.Log("[AIRoom] wall=" + (_wallWanted ? "on" : "off") +
+                      " views=" + (_wall != null ? _wall.ViewCount : 0) +
+                      " layout=" + (_wall != null ? _wall.LayoutName : "-"));
+        }
+
+        private void ApplyWallState()
+        {
+            bool allowed = _ready && !_failed && _wallWanted && _surface != null &&
+                           _surface.Kind != PlaybackSurfaceKind.Pet &&
+                           _cameras != null && _cameras.Count > 1;
+            if (_wall != null) _wall.SetShown(allowed);
+            if (_surface != null) _surface.Wall = _wall != null && _wall.Shown;
+        }
+
+        /// <summary>Clicking a tile focuses that camera full-screen, like a security monitor.</summary>
+        private void SelectWallCamera(int index)
+        {
+            if (_wall == null || !_wall.Shown || _cameras == null) return;
+            ActivateCamera(index);
+            _wallWanted = false;
+            PlayerPrefs.SetInt(WallPrefKey, 0);
+            PlayerPrefs.Save();
+            ApplyWallState();
+            Debug.Log("[AIRoom] wall focus camera=" + (_cameras.IdAt(index) ?? "-"));
+        }
+
+        /// <summary>
+        /// Switches the window shell without restarting the player (PRES-1..3): the same scene, the
+        /// same world, the same host connection. Switching always resumes presentation: the pet
+        /// surface has no pause layer, and a paused wallpaper would otherwise freeze on its last
+        /// frame with no visible way to resume.
+        /// </summary>
+        private void SwitchSurface(PlaybackSurfaceKind kind)
+        {
+            if (_surface == null || _surface.Kind == kind) return;
+            if (kind != PlaybackSurfaceKind.Window && !PlaybackSurface.SupportsWindowShells) return;
+            if (_paused) SetPaused(false);
+            bool applied = _surface.Apply(kind);
+            if (!applied && kind == PlaybackSurfaceKind.Wallpaper)
+                Debug.LogWarning("[AIRoom] surface: wallpaper unavailable, using window.");
+            ApplySurfaceFrameRate(_surface.Kind);
+            // The pet window is too small for a grid; the wall returns with the next window or
+            // wallpaper surface (the choice itself is remembered).
+            ApplyWallState();
+            _hovering = true;
+            Debug.Log("[AIRoom] surface=" + SurfaceName(_surface.Kind));
+        }
+
+        private static string SurfaceName(PlaybackSurfaceKind kind)
+        {
+            if (kind == PlaybackSurfaceKind.Pet) return "pet";
+            if (kind == PlaybackSurfaceKind.Wallpaper) return "wallpaper";
+            return "window";
+        }
+
+        private void ApplySurfaceFrameRate(PlaybackSurfaceKind kind)
+        {
+            // A stopped player keeps its low loop rate until it starts rendering again.
+            if (_renderStopped) return;
+            Application.targetFrameRate = SurfaceFrameRate(kind);
+        }
+
+        /// <summary>The wallpaper surface caps itself at 30 fps (presentation-modes §5).</summary>
+        private static int SurfaceFrameRate(PlaybackSurfaceKind kind)
+        {
+            return kind == PlaybackSurfaceKind.Wallpaper ? 30 : 60;
+        }
+
+        private void TogglePaused()
+        {
+            SetPaused(!_paused);
+        }
+
+        private void ExpandToWindow()
+        {
+            SwitchSurface(PlaybackSurfaceKind.Window);
+        }
+
+        /// <summary>
+        /// Minimizing, cloaking or fully covering the window makes the observer leave (PRES-8).
+        /// Rendering stops at once while hidden; on return it starts again from the current world
+        /// state. The Host keeps ticking either way.
+        /// </summary>
+        private void OnSurfaceVisibility(bool visible)
+        {
+            _surfaceVisible = visible;
+            _resnap = true;
+            if (visible)
+            {
+                SetRenderStopped(false);
+                _renderStopAt = _paused ? Time.unscaledTime + PauseRenderGraceSeconds : 0f;
+            }
+            else
+            {
+                // Loading runs on the main loop, and the stopped frame rate would stretch asset
+                // loading by an order of magnitude. UpdateRenderState applies the stop once the
+                // room is ready and the desktop is still hidden.
+                if (_ready && !_loading) SetRenderStopped(true);
+            }
+            ApplyPresentationState();
+            if (_host == null) return;
+            Debug.Log("[AIRoom] surface visibility=" + (visible ? "visible" : "hidden"));
+            StartCoroutine(ReportObserver(visible && !_paused));
+        }
+
+        /// <summary>
+        /// Explorer restart destroyed the wallpaper window. A reparented child window cannot survive
+        /// its parent, so the only recovery is a new player process: the shell restarts it when the
+        /// session is supervised, otherwise the player starts its own successor and exits.
+        /// </summary>
+        private void OnSurfaceWindowLost()
+        {
+            if (_host != null) _host.SetObserverBestEffort(false);
+            if (_options != null && _options.Supervised)
+            {
+                Debug.Log("[AIRoom] wallpaper: asking the shell to restart the player.");
+                Application.Quit(WindowLostExitCode);
+                return;
+            }
+            if (_options == null || _options.RelaunchCount >= MaxSelfRelaunchCount || !RelaunchSelf())
+            {
+                Debug.LogError("[AIRoom] wallpaper: could not restart the player; quitting.");
+                Application.Quit(WindowLostExitCode);
+                return;
+            }
+            Debug.Log("[AIRoom] wallpaper: started a replacement player; exiting.");
+            Application.Quit();
+        }
+
+        /// <summary>
+        /// Starts a copy of this player with the same arguments, minus the old log file (a new player
+        /// writes its own) and the previous relaunch counter. The surface is pinned to wallpaper
+        /// because that is the only surface whose window can disappear this way.
+        /// </summary>
+        private bool RelaunchSelf()
+        {
+            try
+            {
+                string executable = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                string[] args = Environment.GetCommandLineArgs();
+                var builder = new System.Text.StringBuilder();
+                for (int i = 1; i < args.Length; i++)
+                {
+                    string arg = args[i] ?? string.Empty;
+                    if (string.Equals(arg, "-logFile", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "-logfile", StringComparison.OrdinalIgnoreCase))
+                    {
+                        i++;
+                        continue;
+                    }
+                    if (arg.StartsWith("--relaunch-count", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (string.Equals(arg, "--relaunch-count", StringComparison.OrdinalIgnoreCase)) i++;
+                        continue;
+                    }
+                    builder.Append(QuoteArgument(arg)).Append(' ');
+                }
+                builder.Append("--surface wallpaper --relaunch-count ").Append(_options.RelaunchCount + 1);
+                var startInfo = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = executable,
+                    Arguments = builder.ToString(),
+                    WorkingDirectory = Path.GetDirectoryName(executable),
+                    UseShellExecute = false,
+                    CreateNoWindow = false
+                };
+                using (var process = System.Diagnostics.Process.Start(startInfo))
+                {
+                    if (process == null) return false;
+                    Debug.Log("[AIRoom] wallpaper: replacement player pid=" + process.Id);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[AIRoom] wallpaper: could not restart the player: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Quotes one command line argument the way CommandLineToArgvW parses it.</summary>
+        private static string QuoteArgument(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "\"\"";
+            if (value.IndexOf(' ') < 0 && value.IndexOf('\t') < 0 && value.IndexOf('"') < 0) return value;
+            var builder = new System.Text.StringBuilder("\"");
+            int backslashes = 0;
+            foreach (char c in value)
+            {
+                if (c == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    builder.Append('\\', backslashes * 2 + 1).Append('"');
+                    backslashes = 0;
+                    continue;
+                }
+                if (backslashes > 0)
+                {
+                    builder.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                builder.Append(c);
+            }
+            if (backslashes > 0) builder.Append('\\', backslashes * 2);
+            return builder.Append('"').ToString();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (_host == null) return;
+            if (paused) StartCoroutine(ReportObserver(false));
+            else if (!_paused) StartCoroutine(ReportObserver(true));
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (_host != null) _host.SetObserverBestEffort(false);
+            Cleanup();
+        }
+
+        private void OnDestroy()
+        {
+            Cleanup();
+        }
+
+        private void Cleanup()
+        {
+            StopAllCoroutines();
+            _cameraDirector = null;
+            if (_audio != null) { _audio.Shutdown(); _audio = null; }
+            if (_wall != null) { _wall.Dispose(); _wall = null; }
+            if (_cameras != null) { _cameras.Dispose(); _cameras = null; }
+            if (_postFx != null) { _postFx.Dispose(); _postFx = null; }
+            if (_character != null) { _character.Dispose(); _character = null; }
+            if (_builder != null) { _builder.Dispose(); _builder = null; }
+            if (_overlay != null) { _overlay.Dispose(); _overlay = null; }
+            if (_surface != null) { _surface.Dispose(); _surface = null; }
+            if (_root != null) { Destroy(_root.gameObject); _root = null; }
+        }
+
+        private void Quit()
+        {
+            if (_host != null) _host.SetObserverBestEffort(false);
+            Application.Quit();
+#if UNITY_EDITOR
+            Debug.Log("[AIRoom] Application.Quit is a no-op in the editor; stop Play mode manually.");
+#endif
+        }
+
+        private void OnGUI()
+        {
+            if (_paused)
+            {
+                _guiEvents++;
+                if (Event.current != null && Event.current.type == EventType.Repaint) _guiRepaints++;
+            }
+            if (_overlay == null || _view == null) return;
+            // Hidden surfaces have nobody to click anything. A visible pause card keeps running
+            // IMGUI while rendering is stopped so its Resume/Home/camera buttons stay live.
+            if (!_surfaceVisible) return;
+            BuildViewModel();
+            _overlay.Draw(_view);
+            if (_paused) _guiDraws++;
+        }
+
+        private void BuildViewModel()
+        {
+            _view.Loading = _loading;
+            _view.LoadingText = _loadingText;
+            _view.Paused = _paused;
+            _view.Error = _error;
+            _view.Surface = _surface == null ? "window" : SurfaceName(_surface.Kind);
+            _view.CanUsePet = PlaybackSurface.SupportsWindowShells;
+            _view.CanUseWallpaper = PlaybackSurface.SupportsWindowShells;
+            _view.Hovering = _hovering;
+            _view.CameraCount = _cameras != null ? _cameras.Count : 0;
+            _view.Wall = _wall;
+            _view.WallShown = _wall != null && _wall.Ready;
+            _view.WallInteractive = _surface != null && _surface.Kind == PlaybackSurfaceKind.Window;
+        }
+
+        private static string Describe(PackageIssue issue)
+        {
+            string path = string.IsNullOrEmpty(issue.Path)
+                ? ""
+                : PlayerText.F("player.warn.issuePath", ("path", issue.Path));
+            return PlayerText.F("player.warn.issue", ("code", issue.Code), ("path", path), ("message", issue.Message));
+        }
+
+        /// <summary>
+        /// A project folder legitimately lacks a manifest file list. Everything else means the
+        /// package is malformed or its bytes do not match the manifest, so it must not be rendered.
+        /// </summary>
+        private static bool IsFatal(PackageIssue issue)
+        {
+            if (issue == null) return false;
+            if (string.Equals(issue.Code, PackageIssueCodes.FileNotListed, StringComparison.Ordinal)) return false;
+            if (string.Equals(issue.Code, PackageIssueCodes.SceneMissing, StringComparison.Ordinal)) return false;
+            // A bad clip map only disables clip playback; the room still plays with procedural poses.
+            if (string.Equals(issue.Code, PackageIssueCodes.ClipManifestInvalid, StringComparison.Ordinal)) return false;
+            return true;
+        }
+
+        private static string SummarizeIssues(List<PackageIssue> issues)
+        {
+            var builder = new System.Text.StringBuilder();
+            int shown = 0;
+            foreach (var issue in issues)
+            {
+                if (!IsFatal(issue)) continue;
+                if (shown >= 4)
+                {
+                    builder.AppendLine("…");
+                    break;
+                }
+                if (shown > 0) builder.AppendLine();
+                builder.Append(Describe(issue));
+                shown++;
+            }
+            return builder.ToString();
+        }
+
+        private static Color BackgroundColor(SceneDefinition scene)
+        {
+            if (scene == null || scene.Environment == null) return new Color(0.04f, 0.045f, 0.06f);
+            Color fog = ColorUtil.Parse(scene.Environment.Fog != null ? scene.Environment.Fog.Color : null, new Color(0.04f, 0.045f, 0.06f));
+            Color ambient = ColorUtil.Parse(scene.Environment.AmbientColor, new Color(0.08f, 0.09f, 0.12f));
+            return Color.Lerp(fog, ambient, 0.25f);
+        }
+
+        /// <summary>
+        /// Avatar resolution order: manifest models[] entries that point at a .vrm, then the
+        /// conventional assets/avatar.vrm. Both are package data; the player never downloads one.
+        /// </summary>
+        private static string ResolveAvatarPath(LoadedPackage package)
+        {
+            if (package == null || string.IsNullOrEmpty(package.Directory)) return null;
+
+            if (package.Manifest != null && package.Manifest.Models != null)
+            {
+                foreach (ModelLicense model in package.Manifest.Models)
+                {
+                    if (model == null || string.IsNullOrEmpty(model.Path)) continue;
+                    if (!model.Path.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)) continue;
+                    string candidate = Path.GetFullPath(Path.Combine(package.Directory, model.Path));
+                    if (File.Exists(candidate)) return candidate;
+                    Debug.LogWarning("[AIRoom] avatar: manifest path is missing: " + candidate);
+                }
+            }
+
+            string fallback = Path.Combine(package.Directory, "assets", "avatar.vrm");
+            return File.Exists(fallback) ? fallback : null;
+        }
+
+        private static string FindSamplePackage()
+        {
+            try
+            {
+                var directory = new DirectoryInfo(Application.dataPath);
+                while (directory != null && !File.Exists(Path.Combine(directory.FullName, "AIRoom.sln")))
+                    directory = directory.Parent;
+                if (directory != null)
+                {
+                    string sample = Path.Combine(directory.FullName, "samples", "projects", "studio_01");
+                    if (Directory.Exists(sample)) return sample;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return null;
+        }
+    }
+}

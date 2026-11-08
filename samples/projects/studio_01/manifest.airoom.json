@@ -1,0 +1,33 @@
+{
+  "schema": "airoom.package/0.1",
+  "id": "studio-01",
+  "version": "1.0.0",
+  "kind": "room",
+  "title": "小工作室",
+  "description": "一张靠窗的书桌、一盏暖色台灯，和堆到一半的书。适合安静地待着。",
+  "author": {
+    "name": "AIRoom"
+  },
+  "license": {
+    "id": "CC-BY-4.0"
+  },
+  "rating": "everyone",
+  "tags": [
+    "舒适",
+    "夜间",
+    "工作"
+  ],
+  "requires": {
+    "airoom": ">=0.1.0",
+    "schemas": [
+      "airoom.room/0.2",
+      "airoom.scene/0.1"
+    ]
+  },
+  "entry": {
+    "room": "room.airoom.json"
+  },
+  "models": [],
+  "created": "2026-11-07T00:00:00Z",
+  "generator": "airoom-editor/0.1.0"
+}

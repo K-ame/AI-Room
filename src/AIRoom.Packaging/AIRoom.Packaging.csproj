@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Project and package format. netstandard2.1 + C# 9 so the Unity layer can use it. No NuGet packages. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>AIRoom.Packaging</RootNamespace>
+    <AssemblyName>AIRoom.Packaging</AssemblyName>
+    <Version>0.1.0</Version>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AIRoom.Core\AIRoom.Core.csproj" />
+  </ItemGroup>
+
+</Project>

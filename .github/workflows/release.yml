@@ -1,0 +1,118 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build AIRoom.sln -c Release
+      - name: Test
+        run: dotnet run --project tests/AIRoom.Tests -c Release --no-build -- --strict
+
+  publish:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            ext: ".exe"
+          - rid: linux-x64
+            ext: ""
+          - rid: osx-arm64
+            ext: ""
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish airoom-host
+        run: |
+          dotnet publish src/AIRoom.Host/AIRoom.Host.csproj -c Release \
+            -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=None -p:DebugSymbols=false \
+            -o "publish/${{ matrix.rid }}/host"
+
+      - name: Publish airoom-mcp
+        run: |
+          dotnet publish src/AIRoom.Mcp/AIRoom.Mcp.csproj -c Release \
+            -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=None -p:DebugSymbols=false \
+            -o "publish/${{ matrix.rid }}/mcp"
+
+      - name: Publish airoom-agent
+        run: |
+          dotnet publish src/AIRoom.Agent/AIRoom.Agent.csproj -c Release \
+            -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=None -p:DebugSymbols=false \
+            -o "publish/${{ matrix.rid }}/agent"
+
+      - name: Publish airoom-edit
+        run: |
+          dotnet publish src/AIRoom.Edit/AIRoom.Edit.csproj -c Release \
+            -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=None -p:DebugSymbols=false \
+            -o "publish/${{ matrix.rid }}/edit"
+
+      - name: Stage release files
+        run: |
+          mkdir -p artifacts
+          cp "publish/${{ matrix.rid }}/host/airoom-host${{ matrix.ext }}" \
+             "artifacts/airoom-host-${{ matrix.rid }}${{ matrix.ext }}"
+          cp "publish/${{ matrix.rid }}/mcp/airoom-mcp${{ matrix.ext }}" \
+             "artifacts/airoom-mcp-${{ matrix.rid }}${{ matrix.ext }}"
+          cp "publish/${{ matrix.rid }}/agent/airoom-agent${{ matrix.ext }}" \
+             "artifacts/airoom-agent-${{ matrix.rid }}${{ matrix.ext }}"
+          cp "publish/${{ matrix.rid }}/edit/airoom-edit${{ matrix.ext }}" \
+             "artifacts/airoom-edit-${{ matrix.rid }}${{ matrix.ext }}"
+          chmod +x "artifacts/airoom-host-${{ matrix.rid }}${{ matrix.ext }}" || true
+          chmod +x "artifacts/airoom-mcp-${{ matrix.rid }}${{ matrix.ext }}" || true
+          chmod +x "artifacts/airoom-agent-${{ matrix.rid }}${{ matrix.ext }}" || true
+          chmod +x "artifacts/airoom-edit-${{ matrix.rid }}${{ matrix.ext }}" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airoom-${{ matrix.rid }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --generate-notes \
+            artifacts/*

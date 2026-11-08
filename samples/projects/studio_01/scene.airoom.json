@@ -1,0 +1,473 @@
+{
+  "schema": "airoom.scene/0.1",
+  "environment": {
+    "ambient_color": "#20242e",
+    "ambient_intensity": 0.35,
+    "sky": "",
+    "fog": {
+      "color": "#0b0d12",
+      "density": 0.02
+    },
+    "exposure": 1.0
+  },
+  "instances": [
+    {
+      "id": "room_shell",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/RoomShell",
+      "pos": [0.0, 0.0, 0.0],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "desk_main",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Desk",
+      "pos": [0.55, 0.0, 0.25],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "desk_chair",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/DeskChair",
+      "pos": [0.55, 0.0, 0.95],
+      "rot_euler_deg": [0.0, 180.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Fabric",
+          "base_color": "#2b2f3a",
+          "roughness": 0.85
+        }
+      ]
+    },
+    {
+      "id": "desk_pc",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/DeskPC",
+      "parent": "desk_main",
+      "pos": [0.3, 0.75, -0.08],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "pc_keyboard",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PCKeyboard",
+      "parent": "desk_main",
+      "pos": [0.0, 0.75, 0.18],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "mouse_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Mouse",
+      "parent": "desk_main",
+      "pos": [0.42, 0.75, 0.18],
+      "rot_euler_deg": [0.0, -12.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "pen_cup",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PenCup",
+      "parent": "desk_main",
+      "pos": [-0.5, 0.75, 0.05],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "cup_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Cup_Half",
+      "parent": "desk_main",
+      "pos": [-0.25, 0.75, 0.16],
+      "rot_euler_deg": [0.0, 24.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "headphones_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Headphones",
+      "parent": "desk_main",
+      "pos": [0.55, 0.75, 0.02],
+      "rot_euler_deg": [0.0, -30.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "desk_lamp_model",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/DeskLamp",
+      "parent": "desk_main",
+      "pos": [-0.62, 0.75, -0.15],
+      "rot_euler_deg": [0.0, 18.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "tray_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Tray",
+      "parent": "desk_main",
+      "pos": [0.58, 0.75, -0.2],
+      "rot_euler_deg": [0.0, 6.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "bookshelf_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Bookshelf",
+      "pos": [3.75, 0.0, 0.5],
+      "rot_euler_deg": [0.0, -90.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Wood",
+          "base_color": "#8a5a3b",
+          "roughness": 0.7,
+          "metallic": 0.0
+        }
+      ]
+    },
+    {
+      "id": "book_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [-0.45, 0.35, 0.1],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [0.7, 0.9, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#7a3f52"
+        }
+      ]
+    },
+    {
+      "id": "book_02",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [-0.3, 0.35, 0.12],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [0.6, 0.8, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#33506b"
+        }
+      ]
+    },
+    {
+      "id": "book_03",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [-0.15, 0.35, 0.1],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [0.75, 0.85, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#c8a45c"
+        }
+      ]
+    },
+    {
+      "id": "book_04",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [0.0, 0.35, 0.12],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [0.65, 0.95, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#3f6b4f"
+        }
+      ]
+    },
+    {
+      "id": "book_05",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [0.18, 0.35, 0.1],
+      "rot_euler_deg": [0.0, 0.0, 12.0],
+      "scale": [0.7, 0.8, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#6b4a7a"
+        }
+      ]
+    },
+    {
+      "id": "book_06",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [0.32, 0.35, 0.12],
+      "rot_euler_deg": [0.0, 0.0, -9.0],
+      "scale": [0.6, 0.9, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#a34b3f"
+        }
+      ]
+    },
+    {
+      "id": "book_07",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Book",
+      "parent": "bookshelf_01",
+      "pos": [0.05, 0.62, 0.1],
+      "rot_euler_deg": [0.0, 0.0, 90.0],
+      "scale": [0.7, 0.8, 0.7],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Cover",
+          "base_color": "#d0d4d9"
+        }
+      ]
+    },
+    {
+      "id": "plant_small",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PlantSmall",
+      "parent": "bookshelf_01",
+      "pos": [0.42, 1.15, 0.05],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "sofa_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Sofa",
+      "pos": [3.6, 0.0, 3.0],
+      "rot_euler_deg": [0.0, -90.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "cushion_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Cushion",
+      "parent": "sofa_01",
+      "pos": [-0.45, 0.42, 0.05],
+      "rot_euler_deg": [0.0, 0.0, 8.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Fabric",
+          "base_color": "#b3776b",
+          "roughness": 0.9
+        }
+      ]
+    },
+    {
+      "id": "cushion_02",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Cushion",
+      "parent": "sofa_01",
+      "pos": [0.45, 0.42, 0.05],
+      "rot_euler_deg": [0.0, 0.0, -8.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Fabric",
+          "base_color": "#6b7f8f",
+          "roughness": 0.9
+        }
+      ]
+    },
+    {
+      "id": "window_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Window",
+      "pos": [2.0, 1.3, 0.06],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "curtain_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Curtain",
+      "pos": [1.2, 1.4, 0.12],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "curtain_02",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Curtain",
+      "pos": [2.8, 1.4, 0.12],
+      "rot_euler_deg": [0.0, 180.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "rug_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Rug",
+      "pos": [2.0, 0.01, 2.0],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [2.2, 1.0, 2.2],
+      "visible": true
+    },
+    {
+      "id": "keyboard_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/KeyboardInstrument",
+      "pos": [1.5, 0.0, 2.5],
+      "rot_euler_deg": [0.0, 15.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "bench_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/Bench",
+      "pos": [1.5, 0.0, 2.05],
+      "rot_euler_deg": [0.0, 15.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "sheet_music",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/SheetMusic",
+      "parent": "keyboard_01",
+      "pos": [0.05, 0.12, -0.12],
+      "rot_euler_deg": [12.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "plant_large",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PlantLarge",
+      "pos": [0.25, 0.0, 3.55],
+      "rot_euler_deg": [0.0, 40.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "floor_lamp",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/FloorLamp",
+      "pos": [3.8, 0.0, 1.7],
+      "rot_euler_deg": [0.0, 0.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true,
+      "material_overrides": [
+        {
+          "node": "Shade",
+          "emissive_color": "#ffd2a1",
+          "emissive_intensity": 1.2
+        }
+      ]
+    },
+    {
+      "id": "picture_01",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PictureFrame",
+      "pos": [3.96, 1.5, 1.2],
+      "rot_euler_deg": [0.0, -90.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    },
+    {
+      "id": "picture_02",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/PictureFrame",
+      "pos": [3.96, 1.45, 2.0],
+      "rot_euler_deg": [0.0, -90.0, 0.0],
+      "scale": [1.2, 1.2, 1.0],
+      "visible": true
+    },
+    {
+      "id": "cam_rig",
+      "asset": "assets/studio_kit.gltf",
+      "node": "StudioKit/CameraRig",
+      "pos": [1.6, 1.55, 3.8],
+      "rot_euler_deg": [0.0, 180.0, 0.0],
+      "scale": [1.0, 1.0, 1.0],
+      "visible": true
+    }
+  ],
+  "lights": [
+    {
+      "id": "ambient_fill",
+      "type": "ambient",
+      "color_srgb": "#ffffff",
+      "intensity": 0.35
+    },
+    {
+      "id": "window_key",
+      "type": "directional",
+      "pos": [2.0, 2.4, 0.4],
+      "rot_euler_deg": [48.0, -32.0, 0.0],
+      "color_srgb": "#ffd9b0",
+      "intensity": 2.4,
+      "shadows": true
+    },
+    {
+      "id": "desk_lamp",
+      "type": "spot",
+      "pos": [0.0, 1.35, 0.1],
+      "rot_euler_deg": [62.0, -18.0, 0.0],
+      "color_srgb": "#ffb46b",
+      "intensity": 2.2,
+      "range_m": 4.0,
+      "spot_angle_deg": 55.0,
+      "shadows": true
+    },
+    {
+      "id": "floor_lamp_light",
+      "type": "point",
+      "pos": [3.8, 1.6, 1.7],
+      "color_srgb": "#ffd2a1",
+      "intensity": 1.4,
+      "range_m": 3.5,
+      "shadows": false
+    },
+    {
+      "id": "shelf_accent",
+      "type": "point",
+      "pos": [3.55, 1.0, 0.5],
+      "color_srgb": "#cfe0ff",
+      "intensity": 0.8,
+      "range_m": 1.6,
+      "shadows": false
+    }
+  ]
+}

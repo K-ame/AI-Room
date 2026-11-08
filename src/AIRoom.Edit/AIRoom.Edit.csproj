@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Agent authoring CLI: applies declarative edit plans through AIRoom.Editing commands.
+       No NuGet packages, no network, no LLM. See docs/spec/authoring.md and ADR-0025. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>AIRoom.Edit</RootNamespace>
+    <AssemblyName>airoom-edit</AssemblyName>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AIRoom.Core\AIRoom.Core.csproj" />
+    <ProjectReference Include="..\AIRoom.Editing\AIRoom.Editing.csproj" />
+    <ProjectReference Include="..\AIRoom.Packaging\AIRoom.Packaging.csproj" />
+    <ProjectReference Include="..\AIRoom.Settings\AIRoom.Settings.csproj" />
+  </ItemGroup>
+
+</Project>

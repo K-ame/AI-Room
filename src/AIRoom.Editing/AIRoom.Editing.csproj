@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Editing model: engine-independent, no IO, no NuGet packages. netstandard2.1 + C# 9 so the Unity layer can use it. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>AIRoom.Editing</RootNamespace>
+    <AssemblyName>AIRoom.Editing</AssemblyName>
+    <Version>0.1.0</Version>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AIRoom.Core\AIRoom.Core.csproj" />
+  </ItemGroup>
+
+</Project>

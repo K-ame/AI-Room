@@ -1,0 +1,18 @@
+{
+  "name": "Night Window",
+  "shadowColor": "#3B3A66",
+  "shadowThreshold": 0.5,
+  "shadowSoftness": 0.04,
+  "rimColor": "#8FD3FF",
+  "rimPower": 4.0,
+  "rimIntensity": 0.9,
+  "specColor": "#D8F3FF",
+  "specIntensity": 0.35,
+  "specThreshold": 0.6,
+  "specSoftness": 0.04,
+  "specPower": 32.0,
+  "outlineColor": "#101427",
+  "outlineWidth": 0.014,
+  "ambientColor": "#B8C7FF",
+  "ambientIntensity": 0.25
+}

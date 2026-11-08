@@ -1,0 +1,101 @@
+{
+  "schema": "airoom.settings/0.1",
+  "features": [
+    {
+      "id": "auto_director",
+      "label": "自动切镜",
+      "description": "有镜头 cue 时切到特写，结束后回到主镜头。",
+      "default": true,
+      "binding": "camera.auto_director",
+      "group": "镜头",
+      "order": 10
+    },
+    {
+      "id": "manual_switch",
+      "label": "允许手动切换机位",
+      "description": "多机位房间可用 [ / ] 切换。",
+      "default": true,
+      "binding": "camera.user_switch",
+      "group": "镜头",
+      "order": 20
+    },
+    {
+      "id": "ambient_audio",
+      "label": "环境音",
+      "default": true,
+      "binding": "audio.ambient.enabled",
+      "group": "声音",
+      "order": 10
+    },
+    {
+      "id": "audio_effects",
+      "label": "音效",
+      "default": true,
+      "binding": "audio.effects.enabled",
+      "group": "声音",
+      "order": 30
+    },
+    {
+      "id": "hints",
+      "label": "界面提示",
+      "default": true,
+      "binding": "ui.hints",
+      "group": "界面",
+      "order": 10
+    },
+    {
+      "id": "observer_visible",
+      "label": "观察者形象",
+      "description": "只控制是否显示形象，不改变观察者在场与 Agent 事件。",
+      "default": true,
+      "binding": "observer.visible",
+      "group": "界面",
+      "order": 30
+    }
+  ],
+  "settings": [
+    {
+      "id": "ambient_volume",
+      "label": "环境音音量",
+      "description": "在作者设定的音量上再乘一个倍率。",
+      "type": "number",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "×",
+      "binding": "audio.ambient.volume",
+      "requires": ["ambient_audio"],
+      "group": "声音",
+      "order": 20
+    },
+    {
+      "id": "effects_volume",
+      "label": "音效音量",
+      "type": "number",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "unit": "×",
+      "binding": "audio.effects.volume",
+      "requires": ["audio_effects"],
+      "group": "声音",
+      "order": 40
+    },
+    {
+      "id": "hint_style",
+      "label": "提示样式",
+      "type": "choice",
+      "default": "minimal",
+      "choices": [
+        { "id": "minimal", "label": "简洁" },
+        { "id": "detailed", "label": "详细" }
+      ],
+      "binding": "ui.hint_style",
+      "requires": ["hints"],
+      "group": "界面",
+      "order": 20
+    }
+  ]
+}

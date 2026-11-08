@@ -1,0 +1,35 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.nupkg
+
+# Unity (for the future Unity project folder)
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+UserSettings/
+*.csproj.user
+
+# Local publish output
+dist/
+
+# Local runtime state
+airoom-state.json
+airoom.token
+*.log
+
+# Authoring session lock (authoring.md section 7); the file is never deleted, so keep it out of git
+.airoom-editor/session.lock
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

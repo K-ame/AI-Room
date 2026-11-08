@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://airoom.local/schemas/settings.schema.json",
+  "title": "AI Room author settings (airoom.settings/0.1)",
+  "description": "Declarative features and settings. No code, paths, URLs or expressions. Authoritative contract for settings.airoom.json files.",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "airoom.settings/0.1"
+    },
+    "features": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/feature"
+      }
+    },
+    "settings": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/setting"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "choiceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "choiceLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "group": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999
+    },
+    "requires": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "featureBinding": {
+      "type": "string",
+      "enum": [
+        "camera.auto_director",
+        "camera.user_switch",
+        "audio.ambient.enabled",
+        "audio.effects.enabled",
+        "ui.hints",
+        "observer.visible"
+      ]
+    },
+    "toggleBinding": {
+      "type": "string",
+      "enum": [
+        "camera.auto_director",
+        "camera.user_switch",
+        "audio.ambient.enabled",
+        "audio.effects.enabled",
+        "ui.hints",
+        "observer.visible"
+      ]
+    },
+    "choiceBinding": {
+      "type": "string",
+      "enum": [
+        "ui.hint_style"
+      ]
+    },
+    "numberBinding": {
+      "type": "string",
+      "enum": [
+        "audio.ambient.volume",
+        "audio.effects.volume"
+      ]
+    },
+    "feature": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "default",
+        "binding"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "binding": {
+          "$ref": "#/$defs/featureBinding"
+        },
+        "requires": {
+          "$ref": "#/$defs/requires"
+        },
+        "group": {
+          "$ref": "#/$defs/group"
+        },
+        "order": {
+          "$ref": "#/$defs/order"
+        }
+      }
+    },
+    "setting": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/toggleSetting"
+        },
+        {
+          "$ref": "#/$defs/choiceSetting"
+        },
+        {
+          "$ref": "#/$defs/numberSetting"
+        }
+      ]
+    },
+    "toggleSetting": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type",
+        "default",
+        "binding"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "type": {
+          "const": "toggle"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "binding": {
+          "$ref": "#/$defs/toggleBinding"
+        },
+        "requires": {
+          "$ref": "#/$defs/requires"
+        },
+        "group": {
+          "$ref": "#/$defs/group"
+        },
+        "order": {
+          "$ref": "#/$defs/order"
+        }
+      }
+    },
+    "choiceSetting": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type",
+        "default",
+        "choices",
+        "binding"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "type": {
+          "const": "choice"
+        },
+        "default": {
+          "$ref": "#/$defs/choiceId"
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/choice"
+          }
+        },
+        "binding": {
+          "$ref": "#/$defs/choiceBinding"
+        },
+        "requires": {
+          "$ref": "#/$defs/requires"
+        },
+        "group": {
+          "$ref": "#/$defs/group"
+        },
+        "order": {
+          "$ref": "#/$defs/order"
+        }
+      }
+    },
+    "numberSetting": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type",
+        "default",
+        "min",
+        "max",
+        "step",
+        "binding"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "type": {
+          "const": "number"
+        },
+        "default": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "$ref": "#/$defs/unit"
+        },
+        "binding": {
+          "$ref": "#/$defs/numberBinding"
+        },
+        "requires": {
+          "$ref": "#/$defs/requires"
+        },
+        "group": {
+          "$ref": "#/$defs/group"
+        },
+        "order": {
+          "$ref": "#/$defs/order"
+        }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/choiceId"
+        },
+        "label": {
+          "$ref": "#/$defs/choiceLabel"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Dependency-free test runner: no NuGet packages needed. Run it with dotnet run on this project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>AIRoom.Tests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AIRoom.Core\AIRoom.Core.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Host\AIRoom.Host.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Mcp\AIRoom.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Packaging\AIRoom.Packaging.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Editing\AIRoom.Editing.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Edit\AIRoom.Edit.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Agent\AIRoom.Agent.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Presentation\AIRoom.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Settings\AIRoom.Settings.csproj" />
+  </ItemGroup>
+
+</Project>

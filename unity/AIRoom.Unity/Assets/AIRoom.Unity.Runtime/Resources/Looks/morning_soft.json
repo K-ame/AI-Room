@@ -1,0 +1,18 @@
+{
+  "name": "Morning Soft",
+  "shadowColor": "#8A7A8F",
+  "shadowThreshold": 0.35,
+  "shadowSoftness": 0.12,
+  "rimColor": "#FFF4D6",
+  "rimPower": 6.0,
+  "rimIntensity": 0.4,
+  "specColor": "#FFFFFF",
+  "specIntensity": 0.15,
+  "specThreshold": 0.6,
+  "specSoftness": 0.08,
+  "specPower": 16.0,
+  "outlineColor": "#4A4050",
+  "outlineWidth": 0.006,
+  "ambientColor": "#FFF3E0",
+  "ambientIntensity": 0.5
+}

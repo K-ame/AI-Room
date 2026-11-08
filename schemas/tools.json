@@ -1,0 +1,144 @@
+{
+  "version": "0.1",
+  "tools": [
+    {
+      "name": "room_observe",
+      "description": "Look at your own situation: the time, where you are and what you are doing, what is around you and what each thing can be used for, what you did recently, and (unless bystander mode is on) whether someone is watching. It also returns a revision; pass it to room_plan as if_revision to refuse a plan based on a stale view. It is cheap; call it every time you wake up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "room_plan",
+      "description": "Decide what to do next. Submit 1-5 steps; they run in order, each with a duration, without you being involved. The whole plan is accepted or rejected as one; rejected steps come back with a reason code so you can fix them. Prefer a few calm, long activities over many short ones. If an activity is still running (see room_observe), do not submit a new plan unless you really want to change it; then set replace=true. Set plan_id to make a retry safe; set if_revision to the revision you observed so a stale plan is refused instead of interrupting something newer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "go_to",
+                    "use",
+                    "idle",
+                    "look",
+                    "emote",
+                    "say",
+                    "approach_camera"
+                  ],
+                  "description": "What kind of step this is."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "go_to: a zone id, object id or 'camera'. look: an object id, 'observer', 'camera' or 'away'."
+                },
+                "object": {
+                  "type": "string",
+                  "description": "use: the object id."
+                },
+                "verb": {
+                  "type": "string",
+                  "description": "use: one of the verbs listed in that object's 'can'."
+                },
+                "duration_min": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 240,
+                  "description": "use / idle: how long, in minutes."
+                },
+                "posture": {
+                  "type": "string",
+                  "enum": [
+                    "stand",
+                    "sit",
+                    "lie",
+                    "lean"
+                  ],
+                  "description": "idle: the posture. sit/lie/lean need 'at'."
+                },
+                "at": {
+                  "type": "string",
+                  "description": "idle: an object id (or a zone id when standing)."
+                },
+                "hold_s": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "look / approach_camera: how long to keep looking, in seconds."
+                },
+                "emotion": {
+                  "type": "string",
+                  "maxLength": 24,
+                  "description": "emote: a short word for how you feel."
+                },
+                "intensity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "emote: 0 to 1."
+                },
+                "symbol": {
+                  "type": "string",
+                  "description": "emote: an optional symbol name the room's body may map to an icon."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "say: what you say."
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Replace what is queued. A running activity is only interrupted if it can be."
+          },
+          "plan_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Optional id for this plan. Once accepted, submitting the same id again returns the first result and does not enqueue again; a rejected id can be retried."
+          },
+          "if_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Optional revision from room_observe. If the room has changed since then, the plan is rejected with stale_observe."
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "room_log",
+      "description": "Write a short note into your own life log (at most 200 characters). The room keeps it and shows recent entries in room_observe, so a later you can pick up where you left off.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

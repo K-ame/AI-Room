@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    M2 desktop shell. WPF is in-box on Windows; the shell is the Home/Library front end.
+    It is kept out of AIRoom.sln so the cross-platform core solution can still build on Linux;
+    build this project directly with `dotnet build src/AIRoom.Shell` on Windows.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>AIRoom.Shell</RootNamespace>
+    <AssemblyName>airoom</AssemblyName>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\airoom.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AIRoom.Core\AIRoom.Core.csproj" />
+    <ProjectReference Include="..\AIRoom.Editing\AIRoom.Editing.csproj" />
+    <ProjectReference Include="..\AIRoom.Packaging\AIRoom.Packaging.csproj" />
+    <ProjectReference Include="..\AIRoom.Presentation\AIRoom.Presentation.csproj" />
+    <ProjectReference Include="..\AIRoom.Settings\AIRoom.Settings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\airoom.ico" />
+    <!--
+      LogicalName is explicit: the culture part of Strings.<lang>.json otherwise makes the SDK
+      treat these as satellite resources (culture "en"/"zh-CN"/"ja") and drop them from the main assembly.
+    -->
+    <!--
+      One flat catalog per language. Keep the file name "Strings.json" (no language suffix):
+      a name like Strings.en.json is picked up by the SDK as a satellite resource and never
+      reaches the main assembly. The language lives in the directory and thus in the
+      manifest name, e.g. AIRoom.Shell.Localization.en.Strings.json.
+    -->
+    <EmbeddedResource Include="Localization\*\Strings.json" />
+    <None Include="..\..\samples\projects\studio_01\**\*"
+          Link="Seed\studio_01\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

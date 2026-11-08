@@ -1,0 +1,6 @@
+<linker>
+  <!-- The Unity JSON codec binds AIRoom DTOs by reflection; keep them in IL2CPP builds. -->
+  <assembly fullname="AIRoom.Core" preserve="all" />
+  <assembly fullname="AIRoom.Editing" preserve="all" />
+  <assembly fullname="AIRoom.Packaging" preserve="all" />
+</linker>

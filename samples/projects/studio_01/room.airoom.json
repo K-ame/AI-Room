@@ -1,0 +1,347 @@
+{
+  "schema": "airoom.room/0.2",
+  "id": "studio_01",
+  "name": "小工作室",
+  "start": {
+    "anchor": "desk_chair/seat"
+  },
+  "zones": [
+    {
+      "id": "desk_area",
+      "label": "工作台",
+      "purposes": [
+        "work",
+        "create"
+      ],
+      "light": "cool"
+    },
+    {
+      "id": "sofa_area",
+      "label": "沙发",
+      "purposes": [
+        "rest",
+        "idle"
+      ],
+      "light": "warm"
+    },
+    {
+      "id": "shelf_area",
+      "label": "书架",
+      "purposes": [
+        "read"
+      ],
+      "light": "warm"
+    },
+    {
+      "id": "window_area",
+      "label": "窗边",
+      "purposes": [
+        "gaze",
+        "play"
+      ],
+      "light": "cool"
+    }
+  ],
+  "objects": [
+    {
+      "id": "desk_chair",
+      "type": "chair",
+      "label": "工作椅",
+      "node": "desk_chair",
+      "zone": "desk_area",
+      "anchors": [
+        {
+          "id": "seat",
+          "pose": "sit",
+          "pos": [
+            0.5,
+            0.45,
+            0.9
+          ],
+          "facing": {
+            "object": "desk_pc"
+          }
+        }
+      ],
+      "affordances": [
+        {
+          "verb": "sit",
+          "anchor": "seat"
+        }
+      ],
+      "inferred": true,
+      "confirmed": true
+    },
+    {
+      "id": "desk_pc",
+      "type": "computer",
+      "label": "电脑",
+      "node": "desk_pc",
+      "zone": "desk_area",
+      "affordances": [
+        {
+          "verb": "use",
+          "anchor": "desk_chair/seat",
+          "default_duration_min": 20
+        }
+      ]
+    },
+    {
+      "id": "cup_01",
+      "type": "cup",
+      "label": "杯子",
+      "node": "cup_01",
+      "zone": "desk_area",
+      "states": {
+        "fill": [
+          "empty",
+          "half",
+          "full"
+        ]
+      },
+      "state": {
+        "fill": "half"
+      },
+      "state_visuals": {
+        "fill": {
+          "empty": "StudioKit/Cup_Empty",
+          "half": "StudioKit/Cup_Half",
+          "full": "StudioKit/Cup_Full"
+        }
+      },
+      "affordances": [
+        {
+          "verb": "drink",
+          "anchor": "desk_chair/seat",
+          "sets": {
+            "fill": "empty"
+          },
+          "default_duration_min": 1
+        }
+      ]
+    },
+    {
+      "id": "sofa_01",
+      "type": "sofa",
+      "label": "沙发",
+      "node": "sofa_01",
+      "zone": "sofa_area",
+      "anchors": [
+        {
+          "id": "seat",
+          "pose": "sit",
+          "pos": [
+            3.5,
+            0.45,
+            3.0
+          ],
+          "facing": {
+            "object": "window_01"
+          }
+        },
+        {
+          "id": "lie",
+          "pose": "lie",
+          "pos": [
+            3.5,
+            0.45,
+            3.4
+          ]
+        }
+      ],
+      "affordances": [
+        {
+          "verb": "sit",
+          "anchor": "seat"
+        },
+        {
+          "verb": "lie",
+          "anchor": "lie"
+        }
+      ]
+    },
+    {
+      "id": "bookshelf_01",
+      "type": "bookshelf",
+      "label": "书架",
+      "node": "bookshelf_01",
+      "zone": "shelf_area",
+      "anchors": [
+        {
+          "id": "front",
+          "pose": "stand",
+          "pos": [
+            3.5,
+            0.0,
+            0.5
+          ],
+          "facing": {
+            "object": "bookshelf_01"
+          }
+        }
+      ],
+      "affordances": [
+        {
+          "verb": "read",
+          "anchor": "front",
+          "default_duration_min": 25
+        }
+      ]
+    },
+    {
+      "id": "window_01",
+      "type": "window",
+      "label": "窗",
+      "node": "window_01",
+      "zone": "window_area",
+      "anchors": [
+        {
+          "id": "front",
+          "pose": "stand",
+          "pos": [
+            2.0,
+            0.0,
+            0.2
+          ]
+        }
+      ],
+      "affordances": [
+        {
+          "verb": "look_out",
+          "anchor": "front",
+          "default_duration_min": 5
+        }
+      ]
+    },
+    {
+      "id": "keyboard_01",
+      "type": "keyboard_instrument",
+      "label": "电子琴",
+      "node": "keyboard_01",
+      "zone": "window_area",
+      "anchors": [
+        {
+          "id": "stand",
+          "pose": "stand",
+          "pos": [
+            1.5,
+            0.0,
+            2.5
+          ]
+        }
+      ],
+      "affordances": [
+        {
+          "verb": "play",
+          "anchor": "stand",
+          "default_duration_min": 15
+        }
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam_main",
+      "label": "主视角",
+      "node": "cam_rig",
+      "pos": [
+        1.6,
+        1.55,
+        3.8
+      ],
+      "look_at": [
+        1.2,
+        1.0,
+        0.9
+      ],
+      "fov_deg": 60,
+      "primary": true,
+      "approach_anchor": {
+        "pos": [
+          2.0,
+          0.0,
+          1.6
+        ],
+        "facing": {
+          "yaw": 0
+        }
+      }
+    },
+    {
+      "id": "cam_desk",
+      "label": "桌面视角",
+      "pos": [
+        -0.2,
+        1.35,
+        2.3
+      ],
+      "look_at": [
+        0.6,
+        0.9,
+        0.9
+      ],
+      "fov_deg": 50
+    },
+    {
+      "id": "cam_face",
+      "label": "面部特写",
+      "role": "closeup",
+      "pos": [
+        0.3,
+        1.25,
+        -0.9
+      ],
+      "look_at": [
+        0.55,
+        1.15,
+        0.85
+      ],
+      "fov_deg": 35
+    }
+  ],
+  "performances": [
+    {
+      "id": "desk_work_loop",
+      "match": {
+        "verb": "use",
+        "object": "desk_pc"
+      },
+      "body": {
+        "clip": "anim/desk_work_loop",
+        "loop": true
+      },
+      "props": [
+        {
+          "object": "desk_chair",
+          "clip": "anim/chair_idle_spin",
+          "start": 0.0,
+          "end": 0.4
+        }
+      ],
+      "micro": [
+        {
+          "clip": "anim/micro_lean_back",
+          "at": "early"
+        },
+        {
+          "clip": "anim/micro_shift_weight",
+          "at": "mid"
+        },
+        {
+          "clip": "anim/micro_stretch",
+          "at": "late"
+        }
+      ]
+    }
+  ],
+  "cues": [
+    {
+      "id": "cut_face_on_look_pc",
+      "on": "gaze_changed",
+      "gaze": "desk_pc",
+      "camera": "cam_face",
+      "priority": 10,
+      "hold_s": 3
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "AIRoom.Unity.Runtime",
+  "rootNamespace": "AIRoom.Unity",
+  "references": [
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "glTFast",
+    "UniGLTF",
+    "UniGLTF.Utils",
+    "VRM"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

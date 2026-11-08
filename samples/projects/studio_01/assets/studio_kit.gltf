@@ -1,0 +1,47 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "AIRoom reference sample - placeholder node tree, replace with real geometry"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "StudioKit",
+      "nodes": [0]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "StudioKit",
+      "children": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
+    },
+    { "name": "RoomShell" },
+    { "name": "Desk" },
+    { "name": "DeskChair" },
+    { "name": "DeskPC" },
+    { "name": "PCKeyboard" },
+    { "name": "Mouse" },
+    { "name": "PenCup" },
+    { "name": "Cup_Empty" },
+    { "name": "Cup_Half" },
+    { "name": "Cup_Full" },
+    { "name": "Headphones" },
+    { "name": "DeskLamp" },
+    { "name": "Tray" },
+    { "name": "Bookshelf" },
+    { "name": "Book" },
+    { "name": "PlantSmall" },
+    { "name": "Sofa" },
+    { "name": "Cushion" },
+    { "name": "Window" },
+    { "name": "Curtain" },
+    { "name": "Rug" },
+    { "name": "KeyboardInstrument" },
+    { "name": "Bench" },
+    { "name": "SheetMusic" },
+    { "name": "PlantLarge" },
+    { "name": "FloorLamp" },
+    { "name": "PictureFrame" },
+    { "name": "CameraRig" }
+  ]
+}
