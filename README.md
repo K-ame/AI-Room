@@ -17,7 +17,7 @@ AI Room is a Windows desktop application. The same application edits, saves and 
 
 **Build a room.** Import glTF/GLB rooms and VRM characters, place and transform objects with snapping gizmos, add lights and cameras, bind performances to objects and anchors, author ambient and effect audio, and validate everything as you go. The editor has hierarchy, inspector, console, undo/redo and a live viewport that renders the project through an embedded Unity player — with proxy geometry as a fallback when the player is unavailable.
 
-**Bring a character.** VRM 0.x avatars load with their authored MToon materials; rooms keep their native glTF PBR shading. The author's avatar license is copied into the package manifest. Bodies pose from the world snapshot and follow the room's performance clips.
+**Bring a character.** VRM 0.x and VRM 1.0 avatars load with their authored MToon materials; rooms keep their native glTF PBR shading. The author's avatar license is copied into the package manifest. Bodies pose from the world snapshot and follow the room's performance clips.
 
 **Decide how it is watched.** Put up to nine cameras on a surveillance-style monitor wall that shares one scene and one world state. The room is only rendered while someone is watching; look away and rendering stops, while the agent keeps living.
 
@@ -68,7 +68,7 @@ The distributed Windows app bundles a standalone Unity player; end users never i
 
 The editor closed loop and the Agent end-to-end path work on real projects: open a room, edit it, export it, install it, and play it on every surface — from the UI or from `airoom-edit` alone.
 
-- In progress: VRM 1.0 / MToon10 support, the Unity-side editor UI, and the first real-agent acceptance run.
+- In progress: the Unity-side editor UI and the first real-agent acceptance run.
 - The runtime line, the scene editor, the three presentation surfaces, the monitor wall, the Agent authoring CLI and the end-to-end playback CLI are implemented and covered by 280 executable specs.
 
 

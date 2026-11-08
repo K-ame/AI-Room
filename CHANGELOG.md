@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### VRM 1.0 / MToon10 avatars (2026-11-09)
+- Avatar loading detects the VRM generation from the GLB JSON chunk (`VRM` vs `VRMC_vrm`) and routes VRM 1.0 files through UniVRM's VRM10 importer; VRM 0.x keeps the existing path. The Unity project adds `com.vrmc.vrm` 0.131.4.
+- MToon 1.0 materials are rebuilt on `AIRoom/MToonURP` by `AirRoomVrm10MaterialGenerator`. The shade window is solved from MToon10's `linearstep(-1 + toony, 1 - toony, N.L + shift)` and is the exact inverse of UniVRM's migration; shadow attenuation follows the 1.0 order, outline widths keep their metre scale, and matcap/rim composition, the outline-width G channel and the UV-animation mask B channel switch to 1.0 semantics. The new shader properties default to the 0.x behaviour.
+- Verified by migrating the local VRM 0.x avatar to VRM 1.0 with UniVRM's exporter, loading it back through the production generator, and comparing all 17 MToon materials against the 0.x originals: shade shift/toony round-trip exactly. Limits: the VRM10 importer does not import embedded animation clips, and screen-space outlines remain a projection-space approximation.
+- No .NET spec changes; status **280 passed, 0 failed, 0 TODO**.
+
 ### Documentation: English external-contract specs, ADRs out of the tree (2026-11-09)
 - `architecture.md`, `quickstart.md` and the eight external-contract specs (`world-core`, `json-conventions`, `authoring`, `package-format`, `host-api`, `mcp-shim`, `agent-client`, `agent-wake`) are now written in English. The eleven internal specs (`settings`, `scene-composition`, `editor-model`, `performance-layer`, `unity-runtime`, `presentation-modes`, `audio`, `look-profiles`, `operations`, `performance`, `editor-ui`) remain in Chinese.
 - Chinese originals of the translated pages are kept under `docs/zh-CN/`; the English page is the primary one.

@@ -7,6 +7,7 @@ using AIRoom.Packaging;
 using AIRoom.Presentation;
 using GLTFast;
 using UniGLTF;
+using UniVRM10;
 using UnityEngine;
 using VRM;
 
@@ -162,11 +163,23 @@ namespace AIRoom.Unity
                     Debug.LogWarning("[AIRoom] avatar: " + AirRoomVrmMaterialGenerator.MToonShaderName +
                                      " is missing; MToon materials will fall back to unlit/pbr.");
 
-                // loadAnimation must be requested explicitly: VrmUtility defaults it to false and
-                // drops every glTF animation from the avatar before we can sample it.
-                instance = await VrmUtility.LoadAsync(path, new RuntimeOnlyAwaitCaller(),
-                    materialGeneratorCallback: vrm => new AirRoomVrmMaterialGenerator(vrm, mtoonShader),
-                    loadAnimation: true);
+                AvatarFormat format = VrmFormat.Detect(path);
+                if (format == AvatarFormat.Vrm1)
+                {
+                    instance = await LoadVrm10Async(path, mtoonShader);
+                }
+                else
+                {
+                    if (format == AvatarFormat.Unknown)
+                        Debug.LogWarning("[AIRoom] avatar: VRM generation not detected; " +
+                                         "loading with the VRM 0.x loader.");
+                    // loadAnimation must be requested explicitly: VrmUtility defaults it to false
+                    // and drops every glTF animation from the avatar before we can sample it.
+                    instance = await VrmUtility.LoadAsync(path, new RuntimeOnlyAwaitCaller(),
+                        materialGeneratorCallback: vrm => new AirRoomVrmMaterialGenerator(vrm, mtoonShader),
+                        loadAnimation: true);
+                }
+
                 instance.ShowMeshes();
                 instance.EnableUpdateWhenOffscreen();
                 DisableAutoAnimation(instance);
@@ -174,7 +187,9 @@ namespace AIRoom.Unity
                 GameObject avatar = instance.Root;
                 avatar.transform.SetParent(_root, false);
                 avatar.transform.localPosition = Vector3.zero;
-                avatar.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                // Both VRM generations face +Z once UniVRM has converted them into Unity's
+                // left-handed space; the posture frame below is the authority for rotation.
+                avatar.transform.localRotation = Quaternion.identity;
 
                 Animator animator = avatar.GetComponent<Animator>();
                 Transform hips = animator != null ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
@@ -196,6 +211,7 @@ namespace AIRoom.Unity
                 ApplyAvatarPosture();
 
                 Debug.Log("[AIRoom] avatar loaded: " + Path.GetFileName(path) +
+                          " format=" + format +
                           " hipHeight=" + _hipHeight.ToString("0.000") +
                           " renderers=" + instance.Renderers.Count +
                           " clips=" + DescribeClips(instance));
@@ -213,6 +229,31 @@ namespace AIRoom.Unity
                 _hasAvatar = false;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Loads a VRM 1.0 avatar through UniVRM's VRM10 importer. Migration from 0.x is disabled
+        /// because those files keep the VRM 0.x path; the returned Vrm10Instance owns the same
+        /// RuntimeGltfInstance component as the 0.x importer, so the rest of the view can treat
+        /// both generations identically. Spring bones and VRM10 constraints are driven by the
+        /// Vrm10Instance component attached to the root.
+        /// </summary>
+        private static async Task<RuntimeGltfInstance> LoadVrm10Async(string path, Shader mtoonShader)
+        {
+            Vrm10Instance vrm10 = await Vrm10.LoadPathAsync(
+                path,
+                canLoadVrm0X: false,
+                controlRigGenerationOption: ControlRigGenerationOption.None,
+                showMeshes: true,
+                awaitCaller: new RuntimeOnlyAwaitCaller(),
+                materialGenerator: new AirRoomVrm10MaterialGenerator(mtoonShader));
+            if (vrm10 == null)
+                throw new InvalidDataException("VRM 1.0 importer returned no instance");
+
+            RuntimeGltfInstance instance = vrm10.GetComponent<RuntimeGltfInstance>();
+            if (instance != null) return instance;
+            UnityEngine.Object.Destroy(vrm10.gameObject);
+            throw new InvalidDataException("VRM 1.0 importer returned no runtime glTF instance");
         }
 
         /// <summary>
