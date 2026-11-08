@@ -3,6 +3,8 @@
 状态：**目标规范，随编辑器 UI 实施。** 本文定义 Home/Library、编辑器、运行时与设置界面的布局、流转和交互；不改变现有 Core、Host、MCP 与包格式契约。
 相关：ADR-0008（项目/包/库）、ADR-0009（机位）、ADR-0010（本地化）、ADR-0013（本地数据）、ADR-0017（场景）、ADR-0019（Home 优先）、`settings.md`、`package-format.md`。
 
+> 实现说明（2026-11-09）：WPF 外壳的 Home/Library、编辑器、四层设置、`ui_scale` 与 `reduce_motion` 已落地；播放器暂停层的设置页与作者设置的运行时应用仍待运行时工作，真实 Agent 端到端验收未开始。§9 清单按整机验收保持未勾选。
+
 ## 1. 产品形态与原则
 
 - 应用有三个模式：**Home / Library**（启动器与本地库）、**Editor**（3D 编辑器）、**Runtime**（播放器）。

@@ -3,7 +3,7 @@
 状态：**目标规范，随编辑器 UI 实施。** 本文定义通用、编辑器、运行时与作者声明四层设置；在实现落地前不改变现有 v0.1 契约。
 相关：`editor-ui.md`、`operations.md` §1、`package-format.md`、ADR-0010、ADR-0013、ADR-0018。
 
-> 实现说明（2026-11-08）：设置引擎已落在 `src/AIRoom.Settings`（net10.0，只依赖 BCL）：`AppSettingsStore` / `ProjectSettingsStore` 负责分层持久化与项目覆盖，`AuthorSettingsValidator` 负责作者声明校验（严格/宽松两种读取），`AuthorSettingsResolver` 负责覆盖 → 作者默认 → 绑定回退与依赖解析。Shell 已接入应用设置、项目覆盖、房间设置页与导入/导出校验；Unity 运行时读取与 Home/Library 的其余 UI 仍在进行。
+> 实现说明（2026-11-09）：设置引擎已落在 `src/AIRoom.Settings`（net10.0，只依赖 BCL）：`AppSettingsStore` / `ProjectSettingsStore` 负责分层持久化与项目覆盖，`AuthorSettingsValidator` 负责作者声明校验（严格/宽松两种读取），`AuthorSettingsResolver` 负责覆盖 → 作者默认 → 绑定回退与依赖解析。Shell 已接入应用设置、项目覆盖、四层设置 UI、房间设置页与导入/导出校验；Unity 播放器暂停层的设置页与作者设置的运行时应用仍在进行。
 
 ## 1. 原则
 

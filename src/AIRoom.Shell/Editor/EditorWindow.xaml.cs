@@ -55,9 +55,13 @@ namespace AIRoom.Shell.Editor
     public partial class EditorWindow : Window
     {
         private readonly string _projectDirectory;
-        private readonly EditorSettings _editorSettings;
+        private readonly AppSettings _settings;
+        private EditorSettings _editorSettings;
         private readonly AppPaths _paths;
         private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _autosaveTimer;
+        private string _settingsTab = "common";
+        private bool _settingsLoading;
         private PlaybackSession _playback;
         private WindowState _windowStateBeforePlaytest = WindowState.Normal;
         private bool _closed;
@@ -118,16 +122,23 @@ namespace AIRoom.Shell.Editor
         private int _viewportFailures;
         private DateTime _viewportRetryAfter = DateTime.MinValue;
 
-        public EditorWindow(string projectDirectory, EditorSettings editorSettings = null, AppPaths paths = null)
+        public EditorWindow(string projectDirectory, AppSettings settings = null,
+            EditorSettings editorSettings = null, AppPaths paths = null)
         {
             _projectDirectory = projectDirectory;
-            _editorSettings = editorSettings ?? new EditorSettings();
+            _settings = settings ?? new AppSettings();
+            _settings.Normalize();
+            _editorSettings = editorSettings ?? EditorSettings.Clone(_settings.Editor);
             _paths = paths ?? new AppPaths();
             InitializeComponent();
 
             _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
             _toastTimer.Tick += ToastTimer_Tick;
+            _autosaveTimer = new DispatcherTimer();
+            _autosaveTimer.Tick += AutosaveTimer_Tick;
             Closed += Window_Closed;
+
+            ApplyCommonSettings(false);
 
             _suppressComboEvents = true;
             if (ViewPresetCombo.Items.Count > 0) ViewPresetCombo.SelectedIndex = 0;
@@ -179,6 +190,11 @@ namespace AIRoom.Shell.Editor
                 Viewport.SetShowOverlays(_showOverlays);
                 if (SnapButton != null) SnapButton.IsChecked = _snap;
                 if (OverlayButton != null) OverlayButton.IsChecked = _showOverlays;
+                _document.UndoLimit = _editorSettings.UndoLimit;
+                Viewport.CameraSpeed = _editorSettings.ViewportCameraSpeed;
+                ApplyStatsVisibility();
+                ApplyAutosave();
+                ApplyCommonSettings(false);
                 BuildTree();
                 ReloadCameraCombo();
                 SelectInitial();
@@ -231,6 +247,7 @@ namespace AIRoom.Shell.Editor
                 _playback = null;
             }
             _toastTimer.Stop();
+            if (_autosaveTimer != null) _autosaveTimer.Stop();
             if (_cuePlayTimer != null) _cuePlayTimer.Stop();
             StopAudioPreview();
             if (_audioPlayer != null)
@@ -383,8 +400,11 @@ namespace AIRoom.Shell.Editor
             if (width < 1 || height < 1) return;
 
             DpiScale dpi = VisualTreeHelper.GetDpi(Viewport);
-            double rawWidth = width * dpi.DpiScaleX;
-            double rawHeight = height * dpi.DpiScaleY;
+            // ActualWidth is measured in the scaled layout; multiply by ui_scale so the Unity frame
+            // still matches the physical viewport instead of turning soft when the UI is zoomed.
+            double uiScale = Math.Max(0.75, Math.Min(2.0, _settings.Common.UiScale));
+            double rawWidth = width * dpi.DpiScaleX * uiScale;
+            double rawHeight = height * dpi.DpiScaleY * uiScale;
             double factor = Math.Min(0.75, Math.Min(UnityViewportClient.MaxWidth / rawWidth,
                 UnityViewportClient.MaxHeight / rawHeight));
             if (factor <= 0) return;
@@ -6390,6 +6410,15 @@ namespace AIRoom.Shell.Editor
                 if (e.Key == Key.Escape) CloseCancel_Click(sender, new RoutedEventArgs());
                 return;
             }
+            if (SettingsOverlay.Visibility == Visibility.Visible)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    SettingsOverlay.Visibility = Visibility.Collapsed;
+                    e.Handled = true;
+                }
+                return;
+            }
             if (HelpOverlay.Visibility == Visibility.Visible)
             {
                 if (e.Key == Key.Escape) HelpClose_Click(sender, new RoutedEventArgs());
@@ -6522,6 +6551,301 @@ namespace AIRoom.Shell.Editor
             }
         }
 
+        // =====================================================================
+        //  settings (editor-ui.md sections 4.12 and 6)
+        // =====================================================================
+
+        private void Settings_Click(object sender, RoutedEventArgs e)
+        {
+            OpenSettings("editor");
+        }
+
+        private void OpenSettings(string tab)
+        {
+            _settingsTab = tab;
+            LoadSettingsControls();
+            SettingsOverlay.Visibility = Visibility.Visible;
+            ClampSettingsPanel();
+            ShowSettingsPanel(tab);
+            if (SettingsCommonTab != null)
+            {
+                _settingsLoading = true;
+                try
+                {
+                    SettingsCommonTab.IsChecked = tab == "common";
+                    SettingsEditorTab.IsChecked = tab == "editor";
+                }
+                finally
+                {
+                    _settingsLoading = false;
+                }
+            }
+            SettingsScroll.ScrollToTop();
+        }
+
+        private void SettingsTab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            string tab = (sender as FrameworkElement)?.Tag as string;
+            if (string.IsNullOrEmpty(tab)) return;
+            _settingsTab = tab;
+            ShowSettingsPanel(tab);
+        }
+
+        private void ShowSettingsPanel(string tab)
+        {
+            if (SettingsCommonPanel == null) return;
+            SettingsCommonPanel.Visibility = tab == "editor" ? Visibility.Collapsed : Visibility.Visible;
+            SettingsEditorPanel.Visibility = tab == "editor" ? Visibility.Visible : Visibility.Collapsed;
+            SettingsScopeHint.Text = EditorText.T(tab == "editor" ? "settings.scopeEditor" : "settings.scopeCommon");
+            SettingsScroll.ScrollToTop();
+        }
+
+        private void SettingsClose_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void SettingsDone_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void SettingsBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, SettingsOverlay))
+                SettingsOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void SettingsReset_Click(object sender, RoutedEventArgs e)
+        {
+            if (_settingsTab == "editor")
+            {
+                _settings.Editor = new EditorSettings();
+                _editorSettings = EditorSettings.Clone(_settings.Editor);
+                ApplyEditorSettings();
+            }
+            else
+            {
+                _settings.Common = new CommonSettings();
+                ThemeManager.Apply(_settings.Common.Theme);
+                LocalizationManager.Instance.SetLanguage(_settings.Common.Language);
+                ApplyCommonSettings(true);
+                BuildTree();
+                UpdateDocumentState();
+                UpdateSelectionChrome();
+            }
+
+            SaveSettings();
+            LoadSettingsControls();
+            ShowSettingsPanel(_settingsTab);
+            ShowToast(EditorText.T("toast.pageReset"));
+        }
+
+        private void SaveSettings()
+        {
+            if (!SettingsStore.Save(_paths, _settings))
+                ShowToast(EditorText.T("toast.settingsSaveFailed"));
+        }
+
+        private void LoadSettingsControls()
+        {
+            _settingsLoading = true;
+            try
+            {
+                SelectByTag(SettingsThemeCombo, _settings.Common.Theme);
+                SettingsUiScaleSlider.Value = _settings.Common.UiScale;
+                SettingsUiScaleValue.Text = _settings.Common.UiScale.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+                SettingsReduceMotionSwitch.IsChecked = _settings.Common.ReduceMotion;
+                SelectByTag(SettingsStartPageCombo, _settings.Common.StartPage);
+                SelectByTag(SettingsLanguageCombo, LocalizationManager.Instance.Language);
+
+                SettingsGridSwitch.IsChecked = _editorSettings.GridVisible;
+                SettingsSnapSwitch.IsChecked = _editorSettings.GridSnap;
+                SelectByTag(SettingsGridSizeCombo, _editorSettings.GridSize.ToString("0.##", CultureInfo.InvariantCulture));
+                SelectByTag(SettingsAngleCombo, _editorSettings.AngleSnapDeg.ToString("0.##", CultureInfo.InvariantCulture));
+                SelectByTag(SettingsAutosaveCombo, _editorSettings.AutosaveMinutes.ToString("0.##", CultureInfo.InvariantCulture));
+                SettingsCameraSlider.Value = _editorSettings.ViewportCameraSpeed;
+                SettingsCameraValue.Text = _editorSettings.ViewportCameraSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+                SettingsStatsSwitch.IsChecked = _editorSettings.ShowStats;
+            }
+            finally
+            {
+                _settingsLoading = false;
+            }
+        }
+
+        private static void SelectByTag(ComboBox combo, string value)
+        {
+            if (combo == null) return;
+            foreach (ComboBoxItem item in combo.Items)
+            {
+                if (string.Equals(item.Tag as string, value, StringComparison.Ordinal))
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+        }
+
+        private static double TagDouble(ComboBox combo, double fallback)
+        {
+            string text = combo == null ? null : combo.SelectedValue as string;
+            double value;
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ? value : fallback;
+        }
+
+        private void CommonSetting_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            _settings.Common.Theme = SettingsThemeCombo.SelectedValue as string ?? "dark";
+            _settings.Common.StartPage = SettingsStartPageCombo.SelectedValue as string ?? "home";
+            SaveSettings();
+            ThemeManager.Apply(_settings.Common.Theme);
+        }
+
+        private void CommonSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            _settings.Common.UiScale = Math.Round(e.NewValue, 2);
+            SettingsUiScaleValue.Text = _settings.Common.UiScale.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+            ApplyCommonSettings(true);
+            SaveSettings();
+        }
+
+        private void CommonToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            _settings.Common.ReduceMotion = SettingsReduceMotionSwitch.IsChecked == true;
+            SaveSettings();
+        }
+
+        private void LanguageCombo_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            string code = SettingsLanguageCombo.SelectedValue as string;
+            if (string.IsNullOrEmpty(code)) return;
+            if (string.Equals(code, LocalizationManager.Instance.Language, StringComparison.Ordinal)) return;
+            _settings.Common.Language = code;
+            LocalizationManager.Instance.SetLanguage(code);
+            // Loc bindings refresh themselves; code-generated labels are rebuilt here.
+            BuildTree();
+            ShowSettingsPanel(_settingsTab);
+            UpdateDocumentState();
+            UpdateSelectionChrome();
+            UpdateViewportStats();
+            SaveSettings();
+        }
+
+        private void EditorCombo_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            double grid = TagDouble(SettingsGridSizeCombo, _editorSettings.GridSize);
+            double angle = TagDouble(SettingsAngleCombo, _editorSettings.AngleSnapDeg);
+            double autosave = TagDouble(SettingsAutosaveCombo, _editorSettings.AutosaveMinutes);
+            _editorSettings.GridSize = grid;
+            _editorSettings.AngleSnapDeg = angle;
+            _editorSettings.AutosaveMinutes = autosave;
+            _settings.Editor.GridSize = grid;
+            _settings.Editor.AngleSnapDeg = angle;
+            _settings.Editor.AutosaveMinutes = autosave;
+            ApplyEditorSettings();
+            SaveSettings();
+        }
+
+        private void EditorToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            _editorSettings.GridVisible = SettingsGridSwitch.IsChecked == true;
+            _editorSettings.GridSnap = SettingsSnapSwitch.IsChecked == true;
+            _editorSettings.ShowStats = SettingsStatsSwitch.IsChecked == true;
+            _settings.Editor.GridVisible = _editorSettings.GridVisible;
+            _settings.Editor.GridSnap = _editorSettings.GridSnap;
+            _settings.Editor.ShowStats = _editorSettings.ShowStats;
+            ApplyEditorSettings();
+            SaveSettings();
+        }
+
+        private void EditorSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!_loaded || _settingsLoading) return;
+            _editorSettings.ViewportCameraSpeed = Math.Round(e.NewValue, 2);
+            _settings.Editor.ViewportCameraSpeed = _editorSettings.ViewportCameraSpeed;
+            SettingsCameraValue.Text = _editorSettings.ViewportCameraSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+            Viewport.CameraSpeed = _editorSettings.ViewportCameraSpeed;
+            SaveSettings();
+        }
+
+        private void ApplyCommonSettings(bool resizeViewport)
+        {
+            double scale = Math.Max(0.75, Math.Min(2.0, _settings.Common.UiScale));
+            if (WindowScale != null)
+            {
+                WindowScale.ScaleX = scale;
+                WindowScale.ScaleY = scale;
+            }
+            ThemeManager.Apply(_settings.Common.Theme);
+            ClampSettingsPanel();
+            if (resizeViewport) SendViewportSize();
+        }
+
+        private void ApplyEditorSettings()
+        {
+            if (Viewport == null) return;
+            Viewport.SetSnapSizes(_editorSettings.GridSize, _editorSettings.AngleSnapDeg, _editorSettings.ScaleSnap);
+            Viewport.SetGridSize(_editorSettings.GridSize);
+            Viewport.CameraSpeed = _editorSettings.ViewportCameraSpeed;
+            _snap = _editorSettings.GridSnap;
+            _showGrid = _editorSettings.GridVisible;
+            _showOverlays = _editorSettings.ShowGizmos;
+            Viewport.SetSnap(_snap);
+            Viewport.SetShowGrid(_showGrid);
+            Viewport.SetShowOverlays(_showOverlays);
+            if (SnapButton != null) SnapButton.IsChecked = _snap;
+            if (OverlayButton != null) OverlayButton.IsChecked = _showOverlays;
+            if (_document != null) _document.UndoLimit = _editorSettings.UndoLimit;
+            ApplyStatsVisibility();
+            ApplyAutosave();
+            SendViewportGrid();
+            UpdateViewportStats();
+            UpdateStatusTool();
+        }
+
+        private void ApplyStatsVisibility()
+        {
+            if (ViewportStats != null)
+                ViewportStats.Visibility = _editorSettings.ShowStats ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ApplyAutosave()
+        {
+            if (_autosaveTimer == null) return;
+            _autosaveTimer.Stop();
+            if (_editorSettings.AutosaveMinutes <= 0) return;
+            _autosaveTimer.Interval = TimeSpan.FromMinutes(_editorSettings.AutosaveMinutes);
+            _autosaveTimer.Start();
+        }
+
+        private void AutosaveTimer_Tick(object sender, EventArgs e)
+        {
+            if (_closed || _document == null || !_document.IsDirty) return;
+            if (IsTextEditing()) return;
+            SaveDocument(true);
+        }
+
+        private void SettingsOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            ClampSettingsPanel();
+        }
+
+        private void ClampSettingsPanel()
+        {
+            if (SettingsOverlay == null || SettingsPanel == null) return;
+            SettingsPanel.MaxWidth = Math.Max(360, SettingsOverlay.ActualWidth - 64);
+            SettingsPanel.MaxHeight = Math.Max(300, SettingsOverlay.ActualHeight - 64);
+        }
+
         private void Help_Click(object sender, RoutedEventArgs e)
         {
             HelpOverlay.Visibility = Visibility.Visible;
@@ -6580,13 +6904,30 @@ namespace AIRoom.Shell.Editor
             _toastTimer.Stop();
             ToastText.Text = message;
             Toast.Visibility = Visibility.Visible;
-            Toast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
+            _toastTimer.Stop();
             _toastTimer.Start();
+
+            if (_settings.Common.ReduceMotion)
+            {
+                Toast.BeginAnimation(OpacityProperty, null);
+                Toast.Opacity = 1;
+                return;
+            }
+
+            Toast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
         }
 
         private void ToastTimer_Tick(object sender, EventArgs e)
         {
             _toastTimer.Stop();
+            if (_settings.Common.ReduceMotion)
+            {
+                Toast.BeginAnimation(OpacityProperty, null);
+                Toast.Opacity = 0;
+                Toast.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(180));
             fade.Completed += (s, args) =>
             {

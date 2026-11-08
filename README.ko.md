@@ -68,7 +68,7 @@ dotnet run --project src/AIRoom.Shell/AIRoom.Shell.csproj
 
 에디터의 전체 루프와 Agent 전체 흐름은 실제 프로젝트에서 동작합니다. 방을 열고, 편집하고, 내보내고, 설치하고, 모든 표시 표면에서 재생할 수 있습니다 — UI로도, `airoom-edit`만으로도.
 
-- 진행 중: Unity 측 에디터 UI, 첫 실제 Agent 승인.
+- 진행 중: Unity 플레이어 내 런타임 설정, 첫 실제 Agent 승인.
 - 런타임 라인, 장면 에디터, 세 가지 표시 표면, 모니터 월, Agent 저작 CLI, 전체 흐름 재생 CLI는 구현되었고 280개의 실행 가능한 스펙으로 검증됩니다.
 
 

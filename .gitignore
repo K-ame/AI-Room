@@ -26,7 +26,7 @@ airoom.token
 *.log
 
 # Authoring session lock (authoring.md section 7); the file is never deleted, so keep it out of git
-.airoom-editor/session.lock
+**/.airoom-editor/session.lock
 
 # OS / editor
 .DS_Store

@@ -98,6 +98,7 @@ namespace AIRoom.Shell.Editor
         private double _snapAngleDeg = 15.0;
         private double _snapScale = 0.1;
         private double _gridSize = 0.5;
+        private double _cameraSpeed = 1.0;
         private bool _showOverlays = true;
         private bool _showGrid = true;
         private bool _focused;
@@ -315,6 +316,13 @@ namespace AIRoom.Shell.Editor
         public void SetGridSize(double size)
         {
             if (size > 0) _gridSize = size;
+        }
+
+        /// <summary>editor.viewport_camera_speed (settings.md section 5): multiplies every navigation gesture.</summary>
+        public double CameraSpeed
+        {
+            get => _cameraSpeed;
+            set => _cameraSpeed = value > 0 ? value : 1.0;
         }
 
         public void SetShowGrid(bool show)
@@ -1330,8 +1338,8 @@ namespace AIRoom.Shell.Editor
             double radius = Math.Max(0.6, offset.Length);
             double yaw = Math.Atan2(offset.X, offset.Z) * 180.0 / Math.PI;
             double pitch = Math.Asin(Math.Max(-1.0, Math.Min(1.0, offset.Y / radius))) * 180.0 / Math.PI;
-            yaw -= dx * 0.32;
-            pitch = Math.Max(-89, Math.Min(89, pitch + dy * 0.28));
+            yaw -= dx * 0.32 * _cameraSpeed;
+            pitch = Math.Max(-89, Math.Min(89, pitch + dy * 0.28 * _cameraSpeed));
             _yaw = yaw;
             _pitch = pitch;
             _eye = _pivot + OffsetFromAngles(yaw, pitch) * radius;
@@ -1340,8 +1348,8 @@ namespace AIRoom.Shell.Editor
 
         private void Look(double dx, double dy)
         {
-            _yaw -= dx * 0.3;
-            _pitch = Math.Max(-88, Math.Min(88, _pitch + dy * 0.26));
+            _yaw -= dx * 0.3 * _cameraSpeed;
+            _pitch = Math.Max(-88, Math.Min(88, _pitch + dy * 0.26 * _cameraSpeed));
             UpdateCamera();
         }
 
@@ -1353,7 +1361,7 @@ namespace AIRoom.Shell.Editor
             right.Normalize();
             Vector3D up = Vector3D.CrossProduct(right, forward);
             up.Normalize();
-            double scale = Math.Max(0.6, (_eye - _pivot).Length) * 0.0018;
+            double scale = Math.Max(0.6, (_eye - _pivot).Length) * 0.0018 * _cameraSpeed;
             Vector3D delta = right * (-dx * scale) + up * (dy * scale);
             _eye += delta;
             _pivot += delta;
@@ -1362,7 +1370,7 @@ namespace AIRoom.Shell.Editor
 
         private void Zoom(double delta)
         {
-            double factor = Math.Exp(-delta * 0.0012);
+            double factor = Math.Exp(-delta * 0.0012 * _cameraSpeed);
             Vector3D forward = ViewDirection;
             double step = Math.Max(0.6, (_eye - _pivot).Length) * (1.0 - factor);
             _eye += forward * step;
@@ -1386,7 +1394,7 @@ namespace AIRoom.Shell.Editor
             if (right.LengthSquared < 0.0001) right = new Vector3D(1, 0, 0);
             right.Normalize();
             Vector3D delta = new Vector3D();
-            double speed = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? 0.16 : 0.06;
+            double speed = ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift ? 0.16 : 0.06) * _cameraSpeed;
             if (Keyboard.IsKeyDown(Key.W)) delta += forward * speed;
             if (Keyboard.IsKeyDown(Key.S)) delta -= forward * speed;
             if (Keyboard.IsKeyDown(Key.D)) delta += right * speed;

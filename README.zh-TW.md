@@ -68,7 +68,7 @@ dotnet run --project src/AIRoom.Shell/AIRoom.Shell.csproj
 
 編輯器的完整閉環與 Agent 全鏈路已經在真實專案上工作：開啟房間、編輯、匯出、安裝，並在每一種呈現面上播放——既能用 UI，也能只用 `airoom-edit`。
 
-- 進行中：Unity 側編輯器 UI、第一次真實 Agent 驗收。
+- 進行中：Unity 播放器內的執行時設定、第一次真實 Agent 驗收。
 - 執行時線、場景編輯器、三種呈現面、監視牆、Agent 創作 CLI 與全鏈路播放 CLI 均已實作，並由 280 項可執行規格覆蓋。
 
 

@@ -794,6 +794,10 @@ namespace AIRoom.Shell
                 ShowProjects();
                 SelectProjectItem(project, true);
                 ShowToast(T("toast.projectCopyCreated"));
+                // editor-ui.md section 2: editing a package copies it into a project and enters the Editor.
+                // The editor runs its own modal loop, so drop the wait cursor before handing over.
+                Mouse.OverrideCursor = null;
+                OpenProject(project);
             }
             catch (Exception ex)
             {
@@ -962,6 +966,7 @@ namespace AIRoom.Shell
             if (item == null || string.IsNullOrEmpty(item.Path)) return;
 
             EditorWindow editor = null;
+            string languageBefore = LocalizationManager.Instance.Language;
             try
             {
                 var overlay = ProjectSettingsStore.Load(item.Path);
@@ -969,7 +974,7 @@ namespace AIRoom.Shell
                     ShellLog.Info("project settings: " + issue);
                 var editorSettings = EditorSettings.Resolve(_settings.Editor, overlay.Overlay);
 
-                editor = new EditorWindow(item.Path, editorSettings, _paths);
+                editor = new EditorWindow(item.Path, _settings, editorSettings, _paths);
                 editor.Owner = this;
                 Hide();
                 editor.ShowDialog();
@@ -985,6 +990,16 @@ namespace AIRoom.Shell
                 {
                     _projects.MarkEdited(item);
                     ReloadProjects(false);
+                }
+                // The editor shares the live AppSettings instance, so common changes made there
+                // (theme, scale, language, reduced motion) must be reflected on the way back.
+                ThemeManager.Apply(_settings.Common.Theme);
+                ApplyUiScale();
+                if (!string.Equals(languageBefore, LocalizationManager.Instance.Language, StringComparison.Ordinal))
+                {
+                    ReloadLibrary(false);
+                    ReloadProjects(false);
+                    UpdateViewModeButtons();
                 }
                 Show();
                 Activate();
@@ -1096,7 +1111,10 @@ namespace AIRoom.Shell
         private void OpenSettings(string tab)
         {
             _settingsTab = tab;
+            // The editor window can change the same shared settings while Home is hidden.
+            LoadSettingsControls();
             SettingsOverlay.Visibility = Visibility.Visible;
+            ClampSettingsPanel();
 
             _suppressSettingsTab = true;
             try
@@ -1171,6 +1189,7 @@ namespace AIRoom.Shell
 
         private void SettingsReset_Click(object sender, RoutedEventArgs e)
         {
+            string languageBefore = LocalizationManager.Instance.Language;
             switch (_settingsTab)
             {
                 case "editor":
@@ -1185,6 +1204,7 @@ namespace AIRoom.Shell
                     break;
                 default:
                     _settings.Common = new CommonSettings();
+                    LocalizationManager.Instance.SetLanguage(_settings.Common.Language);
                     break;
             }
 
@@ -1192,6 +1212,12 @@ namespace AIRoom.Shell
             LoadSettingsControls();
             ThemeManager.Apply(_settings.Common.Theme);
             ApplyUiScale();
+            if (!string.Equals(languageBefore, LocalizationManager.Instance.Language, StringComparison.Ordinal))
+            {
+                ReloadLibrary(false);
+                ReloadProjects(false);
+                UpdateViewModeButtons();
+            }
             if (_settingsTab == "room") BuildRoomSettings();
             ShowToast(T("toast.pageReset"));
         }
@@ -1350,11 +1376,36 @@ namespace AIRoom.Shell
         private void ApplyUiScale()
         {
             double scale = Math.Max(0.75, Math.Min(2.0, _settings.Common.UiScale));
-            StageScale.ScaleX = scale;
-            StageScale.ScaleY = scale;
-            StageScroll.HorizontalScrollBarVisibility = scale > 1.01
-                ? ScrollBarVisibility.Auto
-                : ScrollBarVisibility.Disabled;
+            // ui_scale is the application-wide zoom (settings.md section 4): the whole window layout,
+            // settings panel and overlays included, is laid out in a smaller logical space and scaled up.
+            if (WindowScale != null)
+            {
+                WindowScale.ScaleX = scale;
+                WindowScale.ScaleY = scale;
+            }
+            ClampSettingsPanel();
+        }
+
+        private void TopBar_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (TopBar == null || TopSearchBox == null) return;
+            // Keep the window buttons reachable at large ui_scale: the search box gives up width
+            // before the actions column runs past the right edge.
+            double available = TopBar.ColumnDefinitions[0].ActualWidth
+                - TopSearchBox.Margin.Left - TopSearchBox.Margin.Right;
+            TopSearchBox.Width = Math.Max(0, Math.Min(420, available));
+        }
+
+        private void SettingsOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            ClampSettingsPanel();
+        }
+
+        private void ClampSettingsPanel()
+        {
+            if (SettingsOverlay == null || SettingsPanel == null) return;
+            SettingsPanel.MaxWidth = Math.Max(420, SettingsOverlay.ActualWidth - 64);
+            SettingsPanel.MaxHeight = Math.Max(320, SettingsOverlay.ActualHeight - 64);
         }
 
         private void SaveSettings()

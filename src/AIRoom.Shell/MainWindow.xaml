@@ -189,6 +189,9 @@
 
   <Border x:Name="WindowBorder" Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource BorderBrush}"
           BorderThickness="1">
+    <Border.LayoutTransform>
+      <ScaleTransform x:Name="WindowScale" ScaleX="1" ScaleY="1" />
+    </Border.LayoutTransform>
     <Grid x:Name="RootGrid">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="232" />
@@ -304,15 +307,15 @@
         </Grid.RowDefinitions>
 
         <!-- top bar -->
-        <Grid Grid.Row="0" Background="{DynamicResource BgBrush}"
-              MouseLeftButtonDown="DragArea_MouseLeftButtonDown">
+        <Grid Grid.Row="0" x:Name="TopBar" Background="{DynamicResource BgBrush}"
+              MouseLeftButtonDown="DragArea_MouseLeftButtonDown" SizeChanged="TopBar_SizeChanged">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
-          <Border Grid.Column="0" Width="420" Height="32" Background="{DynamicResource PanelBrush}"
+          <Border Grid.Column="0" x:Name="TopSearchBox" Width="420" HorizontalAlignment="Left" Height="32" Background="{DynamicResource PanelBrush}"
                   BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="7"
                   Margin="24,0,0,0" VerticalAlignment="Center">
             <Grid Margin="11,0,7,0">
@@ -387,9 +390,6 @@
           <ScrollViewer x:Name="StageScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <Grid x:Name="StageScaleHost" Margin="28,20,28,40">
-              <Grid.LayoutTransform>
-                <ScaleTransform x:Name="StageScale" ScaleX="1" ScaleY="1" />
-              </Grid.LayoutTransform>
 
               <!-- home -->
               <StackPanel x:Name="HomeView">
@@ -950,8 +950,9 @@
 
       <!-- ============================== settings overlay ============================== -->
       <Grid x:Name="SettingsOverlay" Grid.ColumnSpan="2" Background="{DynamicResource OverlayBrush}"
-            Visibility="Collapsed" MouseLeftButtonDown="SettingsBackdrop_MouseLeftButtonDown">
-        <Border Width="960" Height="680" Background="{DynamicResource PanelBrush}"
+            Visibility="Collapsed" MouseLeftButtonDown="SettingsBackdrop_MouseLeftButtonDown"
+            SizeChanged="SettingsOverlay_SizeChanged">
+        <Border x:Name="SettingsPanel" Width="960" Height="680" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10"
                 HorizontalAlignment="Center" VerticalAlignment="Center">
           <Border.Effect>

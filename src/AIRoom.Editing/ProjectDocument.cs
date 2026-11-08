@@ -83,6 +83,13 @@ namespace AIRoom.Editing
         public bool CanUndo => _undo.Count > 0;
         public bool CanRedo => _redo.Count > 0;
 
+        /// <summary>
+        /// Maximum number of undo steps kept. Older commands are discarded once the stack grows past the
+        /// limit; a saved point that falls off the bottom becomes unreachable, so the document stays dirty
+        /// until the next save. Values below 1 disable trimming.
+        /// </summary>
+        public int UndoLimit { get; set; } = 100;
+
         public event Action Changed;
 
         public void Execute(IEditCommand command)
@@ -171,6 +178,18 @@ namespace AIRoom.Editing
             }
 
             _undo.Add(command);
+
+            if (UndoLimit > 0 && _undo.Count > UndoLimit)
+            {
+                int excess = _undo.Count - UndoLimit;
+                _undo.RemoveRange(0, excess);
+                if (_savedIndex >= 0)
+                {
+                    _savedIndex -= excess;
+                    if (_savedIndex < 0) _savedIndex = -1;
+                }
+            }
+
             Changed?.Invoke();
         }
 

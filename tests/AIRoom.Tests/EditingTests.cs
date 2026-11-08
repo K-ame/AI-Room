@@ -208,6 +208,42 @@ namespace AIRoom.Tests
             Assert.Equal(0, scene.Instances.Count);
         }
 
+        [Spec("E-DOC-08", "UndoLimit trims the oldest commands and keeps dirty tracking honest")]
+        public void UndoLimitTrimsHistory()
+        {
+            var room = new RoomDefinition { Schema = SceneSchemas.RoomV2, Id = "history" };
+            var scene = new SceneDefinition { Schema = SceneSchemas.Scene };
+            var doc = new ProjectDocument(room, scene) { UndoLimit = 2 };
+
+            doc.Execute(new AddZone(new ZoneDef { Id = "z1" }));
+            doc.Execute(new AddZone(new ZoneDef { Id = "z2" }));
+            doc.MarkSaved();
+            Assert.False(doc.IsDirty);
+
+            doc.Execute(new AddZone(new ZoneDef { Id = "z3" }));
+            Assert.True(doc.IsDirty, "a command past the limit drops the saved point");
+
+            doc.Undo();
+            doc.Undo();
+            Assert.False(doc.CanUndo, "only the newest commands stay on the stack");
+            Assert.Equal(1, room.Zones.Count, "z1 was trimmed away and cannot be undone");
+            Assert.True(doc.IsDirty, "the saved state included the trimmed command, so it is unreachable");
+
+            doc.MarkSaved();
+            Assert.False(doc.IsDirty);
+
+            Assert.Throws<EditException>(() => doc.Execute(new AddZone(new ZoneDef { Id = "z1" })));
+            Assert.Equal(1, room.Zones.Count, "z1 is still in the document even though it left the history");
+
+            doc.UndoLimit = 0;
+            doc.Execute(new AddZone(new ZoneDef { Id = "z2" }));
+            doc.Execute(new AddZone(new ZoneDef { Id = "z3" }));
+            doc.Execute(new AddZone(new ZoneDef { Id = "z4" }));
+            doc.Undo();
+            doc.Undo();
+            Assert.True(doc.CanUndo, "a limit below 1 disables trimming");
+        }
+
         // ---------------------------------------------------------------- E-CMD
 
         [Spec("E-CMD-01", "AddZone / RemoveZone preconditions and exact revert")]

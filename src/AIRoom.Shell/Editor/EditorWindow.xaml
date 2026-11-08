@@ -480,6 +480,9 @@
 
   <Border x:Name="WindowBorder" Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
           BorderThickness="1">
+    <Border.LayoutTransform>
+      <ScaleTransform x:Name="WindowScale" ScaleX="1" ScaleY="1" />
+    </Border.LayoutTransform>
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="34" />
@@ -641,6 +644,10 @@
           </Button>
           <Button Style="{StaticResource ChromeIconButton}" Click="Export_Click" loc:Loc.ToolTip="editor.tooltip.export">
             <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+          </Button>
+          <Button x:Name="SettingsButton" Style="{StaticResource ChromeIconButton}" Click="Settings_Click"
+                  loc:Loc.ToolTip="editor.tooltip.settings">
+            <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="12" />
           </Button>
           <Border Width="1" Height="14" Background="{DynamicResource EditorBorderBrush}" Margin="6,0" />
           <Button Style="{StaticResource ChromeIconButton}" Click="Help_Click" loc:Loc.ToolTip="editor.tooltip.shortcuts">
@@ -1263,6 +1270,297 @@
                        TextWrapping="Wrap" />
             <Button Style="{StaticResource PrimaryButton}" loc:Loc.Key="editor.dialog.close" Click="MessageClose_Click" Height="34" />
           </StackPanel>
+        </Border>
+      </Grid>
+
+      <Grid x:Name="SettingsOverlay" Grid.RowSpan="6" Background="{DynamicResource OverlayBrush}"
+            Visibility="Collapsed" Panel.ZIndex="56" MouseLeftButtonDown="SettingsBackdrop_MouseLeftButtonDown"
+            SizeChanged="SettingsOverlay_SizeChanged">
+        <Border x:Name="SettingsPanel" Width="820" Height="600" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="44" ShadowDepth="12" Opacity="0.42" Color="#FF000000" />
+          </Border.Effect>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="60" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="54" />
+            </Grid.RowDefinitions>
+
+            <Grid Margin="22,0,12,0">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock loc:Loc.Key="settings.title" Style="{StaticResource H2}" FontSize="19" />
+                <TextBlock x:Name="SettingsScopeHint" Style="{StaticResource TinyCaption}" Margin="0,2,0,0" />
+              </StackPanel>
+              <Button Style="{StaticResource ChromeIconButton}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                      Click="SettingsClose_Click" loc:Loc.ToolTip="tip.close">
+                <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+              </Button>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="0,1,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="178" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+
+              <Border Background="{DynamicResource BgDeepBrush}" BorderBrush="{DynamicResource EditorBorderBrush}"
+                      BorderThickness="0,1,0,1">
+                <StackPanel Margin="10,14">
+                  <RadioButton x:Name="SettingsCommonTab" Style="{StaticResource SettingsTab}" GroupName="EditorSettingsNav"
+                               Tag="common" IsChecked="True" Checked="SettingsTab_Checked">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE713;" Style="{StaticResource IconText}" Width="20" FontSize="13" />
+                      <TextBlock loc:Loc.Key="settings.common" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </RadioButton>
+                  <RadioButton x:Name="SettingsEditorTab" Style="{StaticResource SettingsTab}" GroupName="EditorSettingsNav"
+                               Tag="editor" Checked="SettingsTab_Checked">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE70F;" Style="{StaticResource IconText}" Width="20" FontSize="13" />
+                      <TextBlock loc:Loc.Key="settings.editor" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </RadioButton>
+                </StackPanel>
+              </Border>
+
+              <ScrollViewer x:Name="SettingsScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                            Padding="26,18,26,20">
+                <Grid>
+                  <!-- common -->
+                  <StackPanel x:Name="SettingsCommonPanel">
+                    <TextBlock loc:Loc.Key="settings.common" Style="{StaticResource H2}" FontSize="19" />
+                    <TextBlock loc:Loc.Key="settings.generalHint" Style="{StaticResource Caption}" Margin="0,4,0,20" />
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.theme" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.themeHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsThemeCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="CommonSetting_Changed">
+                        <ComboBoxItem Tag="dark" loc:Loc.Key="settings.themeDark" />
+                        <ComboBoxItem Tag="light" loc:Loc.Key="settings.themeLight" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.uiScale" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.uiScaleHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <Grid Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="42" />
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="SettingsUiScaleSlider" Style="{StaticResource AppSlider}" Minimum="0.75" Maximum="2.0"
+                                SmallChange="0.05" LargeChange="0.1" ValueChanged="CommonSlider_Changed"
+                                VerticalAlignment="Center" />
+                        <TextBlock x:Name="SettingsUiScaleValue" Grid.Column="1" Style="{StaticResource Caption}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.reduceMotion" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.reduceMotionHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <CheckBox x:Name="SettingsReduceMotionSwitch" Grid.Column="1" Style="{StaticResource Switch}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Checked="CommonToggle_Changed" Unchecked="CommonToggle_Changed" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.startPage" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.startPageHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsStartPageCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="CommonSetting_Changed">
+                        <ComboBoxItem Tag="home" loc:Loc.Key="settings.startHome" />
+                        <ComboBoxItem Tag="last_project" loc:Loc.Key="settings.startLastProject" />
+                        <ComboBoxItem Tag="last_room" loc:Loc.Key="settings.startLastRoom" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.language" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.languageHint" Style="{StaticResource Caption}"
+                                   TextWrapping="Wrap" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsLanguageCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="LanguageCombo_Changed">
+                        <ComboBoxItem loc:Loc.Key="language.en" Tag="en" />
+                        <ComboBoxItem loc:Loc.Key="language.zhCN" Tag="zh-CN" />
+                        <ComboBoxItem loc:Loc.Key="language.zhTW" Tag="zh-TW" />
+                        <ComboBoxItem loc:Loc.Key="language.ja" Tag="ja" />
+                        <ComboBoxItem loc:Loc.Key="language.ko" Tag="ko" />
+                      </ComboBox>
+                    </Grid>
+                  </StackPanel>
+
+                  <!-- editor -->
+                  <StackPanel x:Name="SettingsEditorPanel" Visibility="Collapsed">
+                    <TextBlock loc:Loc.Key="settings.editor" Style="{StaticResource H2}" FontSize="19" />
+                    <TextBlock loc:Loc.Key="settings.editorHint" Style="{StaticResource Caption}" Margin="0,4,0,20" />
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.showGrid" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.showGridHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <CheckBox x:Name="SettingsGridSwitch" Grid.Column="1" Style="{StaticResource Switch}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Checked="EditorToggle_Changed" Unchecked="EditorToggle_Changed" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.snap" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.snapHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <CheckBox x:Name="SettingsSnapSwitch" Grid.Column="1" Style="{StaticResource Switch}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Checked="EditorToggle_Changed" Unchecked="EditorToggle_Changed" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.gridSize" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.gridSizeHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsGridSizeCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="EditorCombo_Changed">
+                        <ComboBoxItem Content="0.1 m" Tag="0.1" />
+                        <ComboBoxItem Content="0.25 m" Tag="0.25" />
+                        <ComboBoxItem Content="0.5 m" Tag="0.5" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.angleSnap" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.angleSnapHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsAngleCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="EditorCombo_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="0" />
+                        <ComboBoxItem loc:Loc.Key="settings.angle5" Tag="5" />
+                        <ComboBoxItem loc:Loc.Key="settings.angle15" Tag="15" />
+                        <ComboBoxItem loc:Loc.Key="settings.angle45" Tag="45" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.autosave" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.autosaveHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="SettingsAutosaveCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="EditorCombo_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="0" />
+                        <ComboBoxItem loc:Loc.Key="settings.minutes1" Tag="1" />
+                        <ComboBoxItem loc:Loc.Key="settings.minutes5" Tag="5" />
+                        <ComboBoxItem loc:Loc.Key="settings.minutes10" Tag="10" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,16">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.cameraSpeed" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.cameraSpeedHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <Grid Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="42" />
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="SettingsCameraSlider" Style="{StaticResource AppSlider}" Minimum="0.25" Maximum="3"
+                                SmallChange="0.25" LargeChange="0.5" ValueChanged="EditorSlider_Changed"
+                                VerticalAlignment="Center" />
+                        <TextBlock x:Name="SettingsCameraValue" Grid.Column="1" Style="{StaticResource Caption}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      </Grid>
+                    </Grid>
+
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="190" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.showStats" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.showStatsHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <CheckBox x:Name="SettingsStatsSwitch" Grid.Column="1" Style="{StaticResource Switch}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Checked="EditorToggle_Changed" Unchecked="EditorToggle_Changed" />
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </ScrollViewer>
+            </Grid>
+
+            <Grid Grid.Row="2" Margin="22,0,16,0">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock loc:Loc.Key="settings.savedHint" Style="{StaticResource TinyCaption}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource GhostButton}" loc:Loc.Key="settings.resetPage" Click="SettingsReset_Click" />
+                <Button Style="{StaticResource PrimaryButton}" loc:Loc.Key="settings.done" Margin="10,0,4,0"
+                        Click="SettingsDone_Click" />
+              </StackPanel>
+            </Grid>
+          </Grid>
         </Border>
       </Grid>
 
