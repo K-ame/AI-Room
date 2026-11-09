@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using AIRoom.Settings;
 
 namespace AIRoom.Shell.Data
@@ -29,6 +30,36 @@ namespace AIRoom.Shell.Data
                 ShellLog.Error("Could not write settings.json: " + result.Error);
                 return false;
             }
+            return true;
+        }
+
+        /// <summary>
+        /// Merges settings the player changed while it was running (settings.md section 3.1). The player
+        /// cannot write settings.json safely, so it leaves a change set under {data}/state; this applies
+        /// it through the regular store and deletes it. Called when playback ends and at startup.
+        /// </summary>
+        public static bool ApplyPending(AppPaths paths, AppSettings settings)
+        {
+            string pendingPath = PendingSettingsStore.PathFor(paths.SettingsPath);
+            var pending = PendingSettingsStore.Load(pendingPath);
+            if (pending == null)
+            {
+                // An unreadable change set must not be retried forever.
+                if (File.Exists(pendingPath))
+                    ShellLog.Info("settings: ignored an unreadable player change set");
+                PendingSettingsStore.Delete(pendingPath);
+                return false;
+            }
+
+            if (!PendingSettingsStore.Apply(settings, pending))
+            {
+                PendingSettingsStore.Delete(pendingPath);
+                return false;
+            }
+
+            ShellLog.Info("settings: applied player changes (room=" + (pending.RoomId ?? "-") + ")");
+            if (!Save(paths, settings)) return false;
+            PendingSettingsStore.Delete(pendingPath);
             return true;
         }
     }

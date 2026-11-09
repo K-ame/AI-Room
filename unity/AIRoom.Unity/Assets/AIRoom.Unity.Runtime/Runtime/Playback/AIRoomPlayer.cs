@@ -16,7 +16,7 @@ namespace AIRoom.Unity
     /// The player never writes world state; pausing stops presentation locally while the Host continues.
     /// </summary>
     [DefaultExecutionOrder(-1000)]
-    public sealed class AIRoomPlayer : MonoBehaviour
+    public sealed class AIRoomPlayer : MonoBehaviour, IPlaybackSettingsHost
     {
         /// <summary>
         /// Exit code that tells a supervising desktop shell "my window was destroyed, start me again".
@@ -45,6 +45,10 @@ namespace AIRoom.Unity
 
         /// <summary>Remembers the monitor-wall choice between launches.</summary>
         private const string WallPrefKey = "airoom.monitorwall";
+
+        /// <summary>Fallback audio state for a player started without the desktop shell.</summary>
+        private const string VolumePrefKey = "airoom.audio.volume";
+        private const string MutedPrefKey = "airoom.audio.muted";
 
         private PlaybackOptions _options;
         private UnityJsonCodec _json;
@@ -84,6 +88,27 @@ namespace AIRoom.Unity
         private MonitorWall _wall;
         private bool _wallWanted;
 
+        // Runtime settings (settings.md section 6) and the player's own change set.
+        private string _displayMode = "windowed";
+        private string _quality = "high";
+        private bool _vsync;
+        private int _fpsCap = 60;
+        private bool _pauseOnFocusLoss = true;
+        private bool _focusPaused;
+        private bool _reduceMotion;
+        private float _masterVolume = -1f;
+        private bool _muted;
+        private AuthorSettingsRuntime _roomSettings;
+        private string _pendingLanguage;
+        private bool _pendingReduceMotionSet;
+        private bool _pendingRuntime;
+        private bool _pendingRoom;
+        private bool _pendingDirty;
+        private float _flushAt;
+        private bool _settingsWereOpen;
+        private Vector3 _lastMousePosition;
+        private float _lastMouseMoveAt;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bootstrap()
         {
@@ -106,9 +131,23 @@ namespace AIRoom.Unity
         private void Awake()
         {
             Application.runInBackground = true;
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
             _options = PlaybackOptions.Parse(Environment.GetCommandLineArgs());
+
+            // Runtime settings are applied before the scene loads so quality drives the first frame.
+            _displayMode = _options.DisplayMode;
+            _quality = NormalizeQuality(_options.Quality);
+            _vsync = _options.VSync;
+            _fpsCap = _options.FpsCap;
+            _pauseOnFocusLoss = _options.PauseOnFocusLoss;
+            _reduceMotion = _options.ReduceMotion;
+            _masterVolume = _options.MasterVolume >= 0f
+                ? Mathf.Clamp01(_options.MasterVolume)
+                : PlayerPrefs.GetFloat(VolumePrefKey, 0.8f);
+            _muted = _options.RuntimeProvided
+                ? _options.Muted
+                : PlayerPrefs.GetInt(MutedPrefKey, 0) != 0;
+            ApplyQuality(_quality);
+
             if (string.IsNullOrEmpty(_options.PackageDirectory))
             {
                 string fromEnvironment = Environment.GetEnvironmentVariable("AIROOM_PACKAGE");
@@ -123,6 +162,9 @@ namespace AIRoom.Unity
 
             PlayerText.Initialize(_options.Language);
             _loadingText = PlayerText.T("player.loading.package");
+            _roomSettings = AuthorSettingsRuntime.Load(_options.PackageDirectory, _options.SettingsFile,
+                _options.RoomId);
+            _roomSettings.Changed += OnAuthorSettingChanged;
             _json = new UnityJsonCodec();
             _view = new PlaybackViewModel();
             _surface = new PlaybackSurface(_options.DisplayMode, _options.Width, _options.Height);
@@ -145,10 +187,15 @@ namespace AIRoom.Unity
                 Debug.LogWarning("[AIRoom] surface: wallpaper unavailable, using window.");
             ApplySurfaceFrameRate(_surface.Kind);
 
-            _overlay = new PlaybackOverlay(() => SetPaused(false), Quit, NextCamera,
+            _overlay = new PlaybackOverlay(this, () => SetPaused(false), Quit, NextCamera,
                 () => SwitchSurface(PlaybackSurfaceKind.Pet),
                 () => SwitchSurface(PlaybackSurfaceKind.Wallpaper),
                 ExpandToWindow, ToggleWall, SelectWallCamera);
+            if (!string.IsNullOrEmpty(_options.OpenSettings))
+            {
+                _overlay.OpenSettings(_options.OpenSettings);
+                Debug.Log("[AIRoom] diagnostic settings page=" + _options.OpenSettings);
+            }
             _startedAt = Time.realtimeSinceStartup;
         }
 
@@ -180,6 +227,17 @@ namespace AIRoom.Unity
             {
                 Fail(PlayerText.F("player.error.packageInvalid", ("issues", SummarizeIssues(_package.Issues))));
                 return;
+            }
+
+            // The shell passes the room id; a standalone launch can still key its overrides by the
+            // package's room.id (settings.md R-SET-4).
+            if (_roomSettings != null && string.IsNullOrEmpty(_roomSettings.RoomId) &&
+                _package.Room != null && !string.IsNullOrEmpty(_package.Room.Id))
+            {
+                _roomSettings.Changed -= OnAuthorSettingChanged;
+                _roomSettings = AuthorSettingsRuntime.Load(_package.Directory, _options.SettingsFile,
+                    _package.Room.Id);
+                _roomSettings.Changed += OnAuthorSettingChanged;
             }
 
             var root = new GameObject("PlaybackRoot");
@@ -221,6 +279,8 @@ namespace AIRoom.Unity
             _loadingText = PlayerText.T("player.loading.audio");
             _audio = PlaybackAudio.Create(_root, _package.Directory, _package.Room);
             await _audio.LoadAsync();
+            _audio.ApplyMaster(_masterVolume, _muted);
+            ApplyAuthorSettings();
 
             _host = new HostClient(_options.HostUrl, _options.TokenFile, _json);
             if (!_host.IsConfigured)
@@ -239,7 +299,10 @@ namespace AIRoom.Unity
                       " instances=" + _scene.Instances.Count +
                       " proxies=" + _scene.Proxies +
                       " cameras=" + _cameras.Count +
-                      " wall=" + (_wall != null && _wall.Shown ? "on" : "off"));
+                      " wall=" + (_wall != null && _wall.Shown ? "on" : "off") +
+                      " screen=" + Screen.width + "x" + Screen.height +
+                      " display=" + Display.main.systemWidth + "x" + Display.main.systemHeight +
+                      " mode=" + Screen.fullScreenMode);
             LogCameraDiagnostics();
             if (_options.Stats)
             {
@@ -418,7 +481,7 @@ namespace AIRoom.Unity
                         bool first = _snapshot == null;
                         _snapshot = request.Result;
                         _hostError = null;
-                        if (_cameraDirector != null)
+                        if (_cameraDirector != null && AutoDirectorEnabled)
                             _cameraDirector.Observe(_snapshot, DateTime.UtcNow);
                         if (_audio != null)
                             _audio.Observe(_snapshot, DateTime.UtcNow);
@@ -470,30 +533,38 @@ namespace AIRoom.Unity
             // to the window; the wallpaper is controlled from its tray icon and global hotkeys.
             if (_ready && !_failed && !noHud)
             {
-                if (Input.GetKeyDown(KeyCode.Escape)) SetPaused(!_paused);
-                if (Input.GetKeyDown(KeyCode.C)) NextCamera();
-                if (Input.GetKeyDown(KeyCode.V)) ToggleWall();
-                if (Input.GetKeyDown(KeyCode.LeftBracket)) CycleCamera(-1);
-                if (Input.GetKeyDown(KeyCode.RightBracket)) CycleCamera(1);
-                for (int i = 0; i < 9; i++)
-                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) ActivateCamera(i);
-                if (_audio != null)
+                bool settingsOpen = _overlay != null && _overlay.SettingsOpen;
+                if (Input.GetKeyDown(KeyCode.Escape))
                 {
-                    if (Input.GetKeyDown(KeyCode.M)) _audio.ToggleMuted();
-                    if (Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus))
-                        _audio.AdjustMasterVolume(-0.1f);
-                    if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus))
-                        _audio.AdjustMasterVolume(0.1f);
+                    if (settingsOpen) _overlay.CloseSettings();
+                    else SetPaused(!_paused);
+                }
+                else if (!settingsOpen)
+                {
+                    if (Input.GetKeyDown(KeyCode.C) && CameraSwitchAllowed()) NextCamera();
+                    if (Input.GetKeyDown(KeyCode.V) && CameraSwitchAllowed()) ToggleWall();
+                    if (Input.GetKeyDown(KeyCode.LeftBracket) && CameraSwitchAllowed()) CycleCamera(-1);
+                    if (Input.GetKeyDown(KeyCode.RightBracket) && CameraSwitchAllowed()) CycleCamera(1);
+                    for (int i = 0; i < 9; i++)
+                        if (Input.GetKeyDown(KeyCode.Alpha1 + i) && CameraSwitchAllowed()) ActivateCamera(i);
+                    if (_audio != null)
+                    {
+                        if (Input.GetKeyDown(KeyCode.M)) SetMuted(!_muted);
+                        if (Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus))
+                            SetMasterVolume(_masterVolume - 0.1f);
+                        if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus))
+                            SetMasterVolume(_masterVolume + 0.1f);
+                    }
                 }
             }
 
             // The director advances hold_s/dwell timers on the real clock; snapshots only carry events.
-            if (_ready && _cameraDirector != null) _cameraDirector.Tick(DateTime.UtcNow);
+            if (_ready && _cameraDirector != null && AutoDirectorEnabled) _cameraDirector.Tick(DateTime.UtcNow);
             if (_ready && _audio != null) _audio.Tick(DateTime.UtcNow);
 
             // Body presentation also stops while nobody can see the room (R-PERF-8); on return it
             // snaps to the current world state instead of replaying what was missed (ADR-0014).
-            if (_ready && !_paused && _surfaceVisible && _character != null && _snapshot != null)
+            if (_ready && !_paused && !_focusPaused && _surfaceVisible && _character != null && _snapshot != null)
             {
                 bool snap = _resnap;
                 _resnap = false;
@@ -527,6 +598,8 @@ namespace AIRoom.Unity
             UpdateRenderState();
             ProbeRenderStop();
             ProbePausedGui();
+            UpdateCursor();
+            UpdatePendingSettings();
         }
 
         /// <summary>--stats: confirm the engine really skips render frames while stopped.</summary>
@@ -575,7 +648,9 @@ namespace AIRoom.Unity
                 return;
             }
 
-            if (!_paused)
+            // The settings pages need live input, so they keep rendering even while paused.
+            bool paused = _paused || _focusPaused;
+            if (!paused || (_overlay != null && _overlay.SettingsOpen))
             {
                 SetRenderStopped(false);
                 return;
@@ -596,6 +671,7 @@ namespace AIRoom.Unity
             _renderStopped = stopped;
             _renderStopAt = 0f;
             OnDemandRendering.renderFrameInterval = stopped ? StopRenderFrameInterval : 0;
+            QualitySettings.vSyncCount = !stopped && ShouldVSync() ? 1 : 0;
             Application.targetFrameRate = stopped
                 ? StoppedFrameRate
                 : SurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
@@ -632,12 +708,15 @@ namespace AIRoom.Unity
             }
             else
             {
+                // Resuming (button, tray or a surface switch) never leaves the settings page on top.
+                if (_overlay != null) _overlay.CloseSettings();
                 _resnap = true;
                 _renderStopAt = 0f;
                 SetRenderStopped(false);
             }
             Debug.Log("[AIRoom] presentation " + (paused ? "paused" : "resumed") +
                       " t=" + Time.unscaledTime.ToString("0.000"));
+            if (!paused) FlushPending();
             if (_host != null) StartCoroutine(ReportObserver(!paused && _surfaceVisible));
         }
 
@@ -647,7 +726,38 @@ namespace AIRoom.Unity
         /// </summary>
         private void ApplyPresentationState()
         {
-            if (_audio != null) _audio.SetPaused(_paused || !_surfaceVisible);
+            if (_audio != null) _audio.SetPaused(_paused || _focusPaused || !_surfaceVisible);
+        }
+
+        /// <summary>
+        /// focus-loss pause (settings.md runtime.pause_on_focus_loss, editor-ui.md 5.4): presentation
+        /// stops, but this is not a user pause. No pause card, and the observer stays present.
+        /// </summary>
+        private void SetFocusPaused(bool paused)
+        {
+            if (_focusPaused == paused) return;
+            _focusPaused = paused;
+            ApplyPresentationState();
+            if (paused)
+            {
+                _renderStopAt = Time.unscaledTime + PauseRenderGraceSeconds;
+                Debug.Log("[AIRoom] focus lost: presentation paused");
+            }
+            else
+            {
+                _resnap = true;
+                _renderStopAt = 0f;
+                SetRenderStopped(false);
+                Debug.Log("[AIRoom] focus regained: presentation resumed");
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (_options == null || !_ready || _failed) return;
+            if (!_pauseOnFocusLoss) return;
+            if (_surface == null || _surface.Kind != PlaybackSurfaceKind.Window) return;
+            SetFocusPaused(!hasFocus);
         }
 
         private void NextCamera()
@@ -657,7 +767,7 @@ namespace AIRoom.Unity
 
         private void CycleCamera(int delta)
         {
-            if (_cameras == null) return;
+            if (_cameras == null || !CameraSwitchAllowed()) return;
             int next = _cameras.ActiveIndex + delta;
             if (_cameras.Count > 0)
             {
@@ -673,15 +783,328 @@ namespace AIRoom.Unity
         /// </summary>
         private void ActivateCamera(int index)
         {
-            if (_cameras == null || !_cameras.Activate(index)) return;
+            if (_cameras == null || !CameraSwitchAllowed()) return;
+            if (!_cameras.Activate(index)) return;
             if (_cameraDirector != null) _cameraDirector.NoteManual();
+            ShowCameraHint();
         }
 
         private void ActivateDirectedCamera(string cameraId)
         {
+            if (!AutoDirectorEnabled) return;
             if (_cameras == null || !_cameras.Activate(cameraId)) return;
             string cue = _cameraDirector == null ? null : _cameraDirector.CurrentCueId;
             Debug.Log("[AIRoom] director camera=" + cameraId + " cue=" + (string.IsNullOrEmpty(cue) ? "-" : cue));
+        }
+
+        private bool CameraSwitchAllowed()
+        {
+            return _roomSettings == null ||
+                   _roomSettings.GetToggle(PlaybackBindingCatalog.CameraUserSwitch);
+        }
+
+        private bool AutoDirectorEnabled
+        {
+            get
+            {
+                return _roomSettings == null ||
+                       _roomSettings.GetToggle(PlaybackBindingCatalog.CameraAutoDirector);
+            }
+        }
+
+        /// <summary>ui.hints / ui.hint_style: a short line after a manual camera switch.</summary>
+        private void ShowCameraHint()
+        {
+            if (_overlay == null || _cameras == null) return;
+            if (_roomSettings != null && !_roomSettings.GetToggle(PlaybackBindingCatalog.UiHints)) return;
+            bool detailed = _roomSettings != null &&
+                            string.Equals(_roomSettings.GetChoice(PlaybackBindingCatalog.UiHintStyle),
+                                "detailed", StringComparison.Ordinal);
+            _overlay.ShowHint(PlayerText.F(
+                detailed ? "player.toast.cameraDetailed" : "player.toast.camera",
+                ("camera", _cameras.ActiveLabel)));
+        }
+
+        /// <summary>Applies every declared binding after the scene, cameras and audio exist.</summary>
+        private void ApplyAuthorSettings()
+        {
+            if (_roomSettings == null) return;
+            ApplyAuthorMix();
+            if (_cameras != null && !AutoDirectorEnabled && string.IsNullOrEmpty(_options.CameraId))
+                _cameras.ActivatePrimary();
+        }
+
+        private void ApplyAuthorMix()
+        {
+            if (_roomSettings == null || _audio == null) return;
+            _audio.SetAuthorMix(
+                _roomSettings.GetToggle(PlaybackBindingCatalog.AudioAmbientEnabled),
+                (float)_roomSettings.GetNumber(PlaybackBindingCatalog.AudioAmbientVolume),
+                _roomSettings.GetToggle(PlaybackBindingCatalog.AudioEffectsEnabled),
+                (float)_roomSettings.GetNumber(PlaybackBindingCatalog.AudioEffectsVolume));
+        }
+
+        private void OnAuthorSettingChanged(string binding)
+        {
+            if (_roomSettings == null) return;
+            if (string.Equals(binding, PlaybackBindingCatalog.CameraAutoDirector, StringComparison.Ordinal))
+            {
+                if (!AutoDirectorEnabled && _cameras != null) _cameras.ActivatePrimary();
+            }
+            ApplyAuthorMix();
+            MarkRoomChanged();
+        }
+
+        private void MarkRoomChanged()
+        {
+            if (_options == null || string.IsNullOrEmpty(_options.SettingsFile)) return;
+            _pendingRoom = true;
+            _pendingDirty = true;
+            _flushAt = Time.unscaledTime + 0.5f;
+        }
+
+        private void MarkRuntimeChanged()
+        {
+            if (_options == null || string.IsNullOrEmpty(_options.SettingsFile)) return;
+            _pendingRuntime = true;
+            _pendingDirty = true;
+            _flushAt = Time.unscaledTime + 0.5f;
+        }
+
+        private void MarkCommonChanged()
+        {
+            if (_options == null || string.IsNullOrEmpty(_options.SettingsFile)) return;
+            _pendingDirty = true;
+            _flushAt = Time.unscaledTime + 0.5f;
+        }
+
+        /// <summary>
+        /// Writes the change set next to settings.json; the shell merges it through the same
+        /// normalization as the app settings and deletes the file (settings.md section 3.1).
+        /// </summary>
+        private void FlushPending()
+        {
+            if (!_pendingDirty || _options == null || string.IsNullOrEmpty(_options.SettingsFile)) return;
+            var snapshot = new PlaybackSettingsSnapshot
+            {
+                RoomId = _roomSettings != null ? _roomSettings.RoomId : _options.RoomId,
+                Language = _pendingLanguage,
+                ReduceMotion = _pendingReduceMotionSet ? (bool?)_reduceMotion : null,
+                IncludeRuntime = _pendingRuntime,
+                DisplayMode = _displayMode,
+                Quality = _quality,
+                VSync = _vsync,
+                FpsCap = _fpsCap,
+                PauseOnFocusLoss = _pauseOnFocusLoss,
+                MasterVolume = _masterVolume < 0f ? 0.8f : _masterVolume,
+                Muted = _muted,
+                IncludeRoom = _pendingRoom,
+                Room = _roomSettings != null ? _roomSettings.Overrides() : null
+            };
+            if (!PlaybackSettingsWriter.Write(_options.SettingsFile, snapshot))
+            {
+                // Keep the change set dirty and retry later instead of dropping the user's edits.
+                _flushAt = Time.unscaledTime + 5f;
+                return;
+            }
+            // The flags stay set for the rest of the session: the shell only merges the change set
+            // after playback ends, so a later flush must never drop a section an earlier flush
+            // wrote (borderless mode followed by a room toggle lost the runtime block otherwise).
+            _pendingDirty = false;
+            Debug.Log("[AIRoom] settings: player change set written");
+        }
+
+        private void UpdatePendingSettings()
+        {
+            bool open = _overlay != null && _overlay.SettingsOpen;
+            if (_settingsWereOpen && !open) FlushPending();
+            _settingsWereOpen = open;
+            if (_pendingDirty && Time.unscaledTime >= _flushAt) FlushPending();
+        }
+
+        /// <summary>Hides the cursor after two idle seconds in fullscreen/borderless (editor-ui.md 5.1).</summary>
+        private void UpdateCursor()
+        {
+            if (_surface == null) return;
+            Vector3 mouse = Input.mousePosition;
+            if ((mouse - _lastMousePosition).sqrMagnitude > 1f)
+            {
+                _lastMousePosition = mouse;
+                _lastMouseMoveAt = Time.unscaledTime;
+            }
+            bool full = _surface.Kind == PlaybackSurfaceKind.Window &&
+                        (string.Equals(_displayMode, "fullscreen", StringComparison.Ordinal) ||
+                         string.Equals(_displayMode, "borderless", StringComparison.Ordinal));
+            bool hide = full && _ready && !_paused && !_focusPaused &&
+                        !(_overlay != null && _overlay.SettingsOpen) &&
+                        Time.unscaledTime - _lastMouseMoveAt > 2f;
+            if (Cursor.visible == hide) Cursor.visible = !hide;
+        }
+
+        // ------------------------------------------------------------------ IPlaybackSettingsHost
+
+        public string Language
+        {
+            get { return PlayerText.Language; }
+        }
+
+        public void SetLanguage(string code)
+        {
+            string requested = string.IsNullOrEmpty(code) || string.Equals(code, "system", StringComparison.Ordinal)
+                ? null
+                : code;
+            string before = PlayerText.Language;
+            PlayerText.SetLanguage(requested);
+            if (_overlay != null) _overlay.RefreshFont();
+            if (string.Equals(before, PlayerText.Language, StringComparison.Ordinal)) return;
+            _pendingLanguage = requested ?? "system";
+            MarkCommonChanged();
+        }
+
+        public bool ReduceMotion
+        {
+            get { return _reduceMotion; }
+        }
+
+        public void SetReduceMotion(bool value)
+        {
+            if (_reduceMotion == value) return;
+            _reduceMotion = value;
+            _pendingReduceMotionSet = true;
+            MarkCommonChanged();
+        }
+
+        public string DisplayMode
+        {
+            get { return _displayMode; }
+        }
+
+        public void SetDisplayMode(string mode)
+        {
+            string normalized = PlaybackSurface.NormalizeDisplayMode(mode);
+            if (string.Equals(_displayMode, normalized, StringComparison.Ordinal)) return;
+            _displayMode = normalized;
+            if (_surface != null) _surface.SetDisplayMode(normalized);
+            MarkRuntimeChanged();
+        }
+
+        public string Quality
+        {
+            get { return _quality; }
+        }
+
+        public void SetQuality(string quality)
+        {
+            string normalized = NormalizeQuality(quality);
+            if (string.Equals(_quality, normalized, StringComparison.Ordinal)) return;
+            _quality = normalized;
+            ApplyQuality(normalized);
+            MarkRuntimeChanged();
+        }
+
+        public bool VSync
+        {
+            get { return _vsync; }
+        }
+
+        public void SetVSync(bool value)
+        {
+            if (_vsync == value) return;
+            _vsync = value;
+            ApplySurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            MarkRuntimeChanged();
+        }
+
+        public int FpsCap
+        {
+            get { return _fpsCap; }
+        }
+
+        public void SetFpsCap(int cap)
+        {
+            int normalized = cap <= 0 ? 0 : cap;
+            if (_fpsCap == normalized) return;
+            _fpsCap = normalized;
+            ApplySurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            MarkRuntimeChanged();
+        }
+
+        public bool PauseOnFocusLoss
+        {
+            get { return _pauseOnFocusLoss; }
+        }
+
+        public void SetPauseOnFocusLoss(bool value)
+        {
+            if (_pauseOnFocusLoss == value) return;
+            _pauseOnFocusLoss = value;
+            if (!value && _focusPaused) SetFocusPaused(false);
+            MarkRuntimeChanged();
+        }
+
+        public float MasterVolume
+        {
+            get { return _masterVolume; }
+        }
+
+        public void SetMasterVolume(float volume)
+        {
+            float clamped = Mathf.Clamp01(volume);
+            if (Mathf.Abs(clamped - _masterVolume) <= 0.0001f) return;
+            _masterVolume = clamped;
+            if (_audio != null) _audio.ApplyMaster(_masterVolume, _muted);
+            MarkRuntimeChanged();
+        }
+
+        public bool Muted
+        {
+            get { return _muted; }
+        }
+
+        public void SetMuted(bool value)
+        {
+            if (_muted == value) return;
+            _muted = value;
+            if (_audio != null) _audio.ApplyMaster(_masterVolume, _muted);
+            MarkRuntimeChanged();
+        }
+
+        public AuthorSettingsRuntime RoomSettings
+        {
+            get { return _roomSettings; }
+        }
+
+        private static string NormalizeQuality(string quality)
+        {
+            if (string.Equals(quality, "low", StringComparison.OrdinalIgnoreCase)) return "low";
+            if (string.Equals(quality, "medium", StringComparison.OrdinalIgnoreCase)) return "medium";
+            if (string.Equals(quality, "ultra", StringComparison.OrdinalIgnoreCase)) return "ultra";
+            return "high";
+        }
+
+        /// <summary>Maps the four settings values onto Unity's project quality levels.</summary>
+        private static void ApplyQuality(string quality)
+        {
+            string[] names = QualitySettings.names;
+            if (names == null || names.Length == 0) return;
+            string wanted = quality == "low" ? "Low" : quality == "medium" ? "Medium" :
+                quality == "ultra" ? "Ultra" : "High";
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (!string.Equals(names[i], wanted, StringComparison.OrdinalIgnoreCase)) continue;
+                QualitySettings.SetQualityLevel(i, true);
+                return;
+            }
+            if (quality == "ultra")
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (!string.Equals(names[i], "Very High", StringComparison.OrdinalIgnoreCase)) continue;
+                    QualitySettings.SetQualityLevel(i, true);
+                    return;
+                }
+            }
+            QualitySettings.SetQualityLevel(names.Length - 1, true);
         }
 
         /// <summary>
@@ -754,13 +1177,22 @@ namespace AIRoom.Unity
         {
             // A stopped player keeps its low loop rate until it starts rendering again.
             if (_renderStopped) return;
+            QualitySettings.vSyncCount = ShouldVSync() ? 1 : 0;
             Application.targetFrameRate = SurfaceFrameRate(kind);
         }
 
         /// <summary>The wallpaper surface caps itself at 30 fps (presentation-modes §5).</summary>
-        private static int SurfaceFrameRate(PlaybackSurfaceKind kind)
+        private int SurfaceFrameRate(PlaybackSurfaceKind kind)
         {
-            return kind == PlaybackSurfaceKind.Wallpaper ? 30 : 60;
+            if (kind == PlaybackSurfaceKind.Wallpaper)
+                return _fpsCap > 0 && _fpsCap < 30 ? _fpsCap : 30;
+            return _fpsCap <= 0 ? -1 : _fpsCap;
+        }
+
+        /// <summary>VSync is meaningless for a desktop wallpaper that must stay cheap.</summary>
+        private bool ShouldVSync()
+        {
+            return _vsync && (_surface == null || _surface.Kind != PlaybackSurfaceKind.Wallpaper);
         }
 
         private void TogglePaused()
@@ -915,6 +1347,7 @@ namespace AIRoom.Unity
 
         private void OnApplicationQuit()
         {
+            FlushPending();
             if (_host != null) _host.SetObserverBestEffort(false);
             Cleanup();
         }
@@ -927,6 +1360,11 @@ namespace AIRoom.Unity
         private void Cleanup()
         {
             StopAllCoroutines();
+            if (_roomSettings != null)
+            {
+                _roomSettings.Changed -= OnAuthorSettingChanged;
+                _roomSettings = null;
+            }
             _cameraDirector = null;
             if (_audio != null) { _audio.Shutdown(); _audio = null; }
             if (_wall != null) { _wall.Dispose(); _wall = null; }
@@ -941,6 +1379,7 @@ namespace AIRoom.Unity
 
         private void Quit()
         {
+            FlushPending();
             if (_host != null) _host.SetObserverBestEffort(false);
             Application.Quit();
 #if UNITY_EDITOR
@@ -978,6 +1417,8 @@ namespace AIRoom.Unity
             _view.Wall = _wall;
             _view.WallShown = _wall != null && _wall.Ready;
             _view.WallInteractive = _surface != null && _surface.Kind == PlaybackSurfaceKind.Window;
+            _view.CameraSwitchEnabled = CameraSwitchAllowed();
+            _view.Playtest = _options != null && _options.Playtest;
         }
 
         private static string Describe(PackageIssue issue)

@@ -3,7 +3,7 @@
 状态：**目标规范，随编辑器 UI 实施。** 本文定义通用、编辑器、运行时与作者声明四层设置；在实现落地前不改变现有 v0.1 契约。
 相关：`editor-ui.md`、`operations.md` §1、`package-format.md`、ADR-0010、ADR-0013、ADR-0018。
 
-> 实现说明（2026-11-09）：设置引擎已落在 `src/AIRoom.Settings`（net10.0，只依赖 BCL）：`AppSettingsStore` / `ProjectSettingsStore` 负责分层持久化与项目覆盖，`AuthorSettingsValidator` 负责作者声明校验（严格/宽松两种读取），`AuthorSettingsResolver` 负责覆盖 → 作者默认 → 绑定回退与依赖解析。Shell 已接入应用设置、项目覆盖、四层设置 UI、房间设置页与导入/导出校验；Unity 播放器暂停层的设置页与作者设置的运行时应用仍在进行。
+> 实现说明（2026-11-09）：设置引擎已落在 `src/AIRoom.Settings`（net10.0，只依赖 BCL）：`AppSettingsStore` / `ProjectSettingsStore` 负责分层持久化与项目覆盖，`AuthorSettingsValidator` 负责作者声明校验（严格/宽松两种读取），`AuthorSettingsResolver` 负责覆盖 → 作者默认 → 绑定回退与依赖解析。Shell 已接入应用设置、项目覆盖、四层设置 UI、房间设置页与导入/导出校验；Unity 播放器暂停层的通用/运行时/房间三页设置已接入，运行时键与 8 个作者绑定在播放器中生效（见 §3.4、§6）；`observer.visible` 已校验、持久化并显示在房间设置页，但播放器当前没有观察者形象可渲染，暂不产生可见效果。
 
 ## 1. 原则
 
@@ -110,6 +110,29 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 - 文件不允许包含脚本、表达式、文件路径、URL 或任意 HTML。标签按纯文本显示。
 - 包格式的说明见 `package-format.md` §2/§6；实现随编辑器 UI 加入；现有包校验不覆盖该文件。
 
+### 3.4 播放器变更集 `state/runtime-pending.json`
+
+播放器是独立进程，不直接改写 `settings.json`（原子写入与未知键保留由 Shell 独占，R-SET-1/R-SET-2）。播放器内修改的设置先写入数据目录的 `state/runtime-pending.json`（Schema：`airoom.pending-settings/0.1`），由 Shell 在播放结束或下次启动时合并：
+
+```json
+{
+  "schema": "airoom.pending-settings/0.1",
+  "room_id": "studio-01",
+  "common": { "language": "ja", "reduce_motion": true },
+  "runtime": {
+    "display_mode": "borderless", "quality": "ultra", "vsync": false,
+    "fps_cap": 144, "pause_on_focus_loss": false, "master_volume": 0.35, "muted": false
+  },
+  "room": { "audio.ambient.enabled": true, "audio.ambient.volume": 0.4 }
+}
+```
+
+- 各段可缺省。`runtime` 段一旦出现即整段视为用户当前值，合并后统一过 `RuntimeSettings.Normalize()`；越界值回退到内置默认（R-SET-3）。
+- `common.language = "system"` 表示跟随系统语言，合并为 `null`；目录之外的语言忽略。
+- `room` 以绑定 id 为键；空对象表示删除该房间的全部覆盖。缺 `room_id` 时忽略房间段。
+- 合并成功后 Shell 删除变更集；文件缺失时无操作，schema 不符或无法解析时丢弃并记日志，不阻止启动。
+- 变更集只位于本机数据目录，不进入包、项目或诊断包。
+
 ## 4. 通用设置
 
 | 键 | 类型 | 默认 | 范围 / 取值 | 说明 |
@@ -142,6 +165,7 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | `validate_on_save` | toggle | `true` | — | 保存前运行校验；关闭不改变导出前的强制校验 |
 
 - 编辑器设置写入 `settings.json` 的 `editor` 段；项目覆盖写入 `.airoom-editor/settings.json` 的 `editor` 段。
+- 编辑器设置页的改动写入项目覆盖；恢复默认删除项目覆盖中的对应值，应用级 `editor` 设置作为回退。
 - 视口导航速度只影响编辑相机，不影响任何机位或运行时镜头。
 
 ## 6. 运行时设置
@@ -158,7 +182,9 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | `show_fps` | toggle | `false` | — | 保留字段；当前播放器不绘制帧率叠加层，读取后忽略 |
 
 - 运行时设置写入 `settings.json` 的 `runtime` 段。
-- `display_mode` 只作用于 `window` 呈现面；桌宠小窗与桌面壁纸是独立的呈现面，不通过 `display_mode` 选择（ADR-0021、`presentation-modes.md`）。
+- 播放器启动时接收 Shell 传入的运行时值并立即应用；暂停层设置页的改动实时生效，并通过变更集（§3.4）回写 `settings.json`。
+- 窗口失焦暂停不弹暂停卡、不改变观察者在场；重新获得焦点后恢复并重新同步机位。该暂停只作用于 `window` 呈现面。
+- `display_mode` 只作用于 `window` 呈现面；桌宠小窗与桌面壁纸是独立的呈现面，不通过 `display_mode` 选择（ADR-0021、`presentation-modes.md`）。`windowed` 使用上次的窗口尺寸（首次为 1280×720）；`borderless` 与 `fullscreen` 按显示器原生分辨率渲染，避免合成器把较小的缓冲放大导致整屏发虚。
 - 全局主音量、静音与显示设置不进入房间包；作者不能覆盖。
 - 画质档位只影响渲染与呈现，不改变 Core 世界状态、计划或事件。
 
@@ -373,7 +399,7 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 
 ### 7.11 验收
 
-实现随后进行；以下测试编号先写 TODO 再实现：
+实现已完成；以下测试在 `tests/AIRoom.Tests/SettingsTests.cs`：
 
 | 编号 | 场景 |
 | --- | --- |
@@ -385,3 +411,4 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | ST-06 | 导出包不包含 `.airoom-editor/` 与用户覆盖 |
 | ST-07 | 设置文件损坏、未知字段、越界值的回退与备份 |
 | ST-08 | 作者文件不能引入脚本/路径/URL；标签按纯文本渲染 |
+| ST-09 | 播放器变更集的合并、`system` 语言、空房间覆盖与非法值回退 |

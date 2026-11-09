@@ -57,6 +57,7 @@ namespace AIRoom.Host
 
                 host = new AirRoomHost(options);
                 done = new ManualResetEventSlim(false);
+                host.ShutdownRequested += () => done.Set();
                 Console.CancelKeyPress += (sender, e) =>
                 {
                     e.Cancel = true;

@@ -28,7 +28,7 @@ namespace AIRoom.Tests
         {
             "AIRoom", "AIRoom Studio", "0", "0.1.0", "—", " ", "?", "+", "◈", "Ctrl K",
             "HIERARCHY", "GAME VIEW", "INSPECTOR", "— fps",
-            "0.1 m", "0.25 m", "0.5 m", "30", "60", "120",
+            "0.1 m", "0.25 m", "0.5 m", "30", "60", "90", "120", "144",
         };
 
         private static readonly HashSet<string> AllowedCjkLiterals = new HashSet<string>(StringComparer.Ordinal)

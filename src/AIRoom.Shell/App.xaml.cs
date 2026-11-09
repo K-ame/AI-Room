@@ -18,6 +18,8 @@ namespace AIRoom.Shell
 
             var paths = new AppPaths();
             var settings = SettingsStore.Load(paths);
+            // A player that exited while the shell was down leaves its change set here.
+            SettingsStore.ApplyPending(paths, settings);
             LocalizationManager.Instance.SetLanguage(settings.Common.Language);
             ThemeManager.Apply(settings.Common.Theme);
             var window = new MainWindow(paths, settings);

@@ -5428,11 +5428,14 @@ namespace AIRoom.Shell.Editor
                     package.PackageDirectory,
                     package.RoomPath,
                     _paths,
+                    _settings,
+                    ResolveRoomId(),
                     message =>
                     {
                         if (_closed || !ReferenceEquals(_playback, session)) return;
                         _playback = null;
                         if (session != null) session.Dispose();
+                        ApplyPlayerSettings();
                         RestoreAfterPlaytest();
                         PlayButton.IsEnabled = true;
                         ShowMessage(EditorText.F("dialog.playbackFailed", ("title", _project.Title)), message);
@@ -5448,6 +5451,7 @@ namespace AIRoom.Shell.Editor
                         if (_closed || !ReferenceEquals(_playback, session)) return;
                         _playback = null;
                         if (session != null) session.Dispose();
+                        ApplyPlayerSettings();
                         RestoreAfterPlaytest();
                         PlayButton.IsEnabled = true;
                         ShowToast(EditorText.T("toast.returned"));
@@ -5471,6 +5475,40 @@ namespace AIRoom.Shell.Editor
             if (WindowState == WindowState.Minimized)
                 WindowState = _windowStateBeforePlaytest;
             Activate();
+        }
+
+        /// <summary>The room id keys the user's author-setting overrides (settings.md R-SET-4).</summary>
+        private string ResolveRoomId()
+        {
+            if (_project == null) return null;
+            if (_project.Manifest != null && !string.IsNullOrEmpty(_project.Manifest.Id))
+                return _project.Manifest.Id;
+            if (_project.Room != null && !string.IsNullOrEmpty(_project.Room.Id))
+                return _project.Room.Id;
+            return System.IO.Path.GetFileName(_project.Directory);
+        }
+
+        /// <summary>
+        /// Merges settings the playtest player changed while this window was minimized and refreshes
+        /// what depends on them (settings.md section 3.1).
+        /// </summary>
+        private void ApplyPlayerSettings()
+        {
+            if (_settings == null || _paths == null) return;
+            if (!SettingsStore.ApplyPending(_paths, _settings)) return;
+            string languageBefore = LocalizationManager.Instance.Language;
+            LocalizationManager.Instance.SetLanguage(_settings.Common.Language);
+            ThemeManager.Apply(_settings.Common.Theme);
+            ApplyCommonSettings(true);
+            LoadSettingsControls();
+            if (!string.Equals(languageBefore, LocalizationManager.Instance.Language, StringComparison.Ordinal))
+            {
+                if (_project != null) Title = _project.Title + " — " + EditorText.T("editor.windowTitle");
+                BuildTree();
+                UpdateDocumentState();
+                UpdateSelectionChrome();
+                UpdateViewportStats();
+            }
         }
 
         private void DeleteSelection()
@@ -6621,7 +6659,10 @@ namespace AIRoom.Shell.Editor
         {
             if (_settingsTab == "editor")
             {
-                _settings.Editor = new EditorSettings();
+                // Editor preferences changed inside a project are written to the project overlay
+                // (settings.md section 3.2). Restoring the page clears that overlay, so the app-level
+                // defaults apply again instead of leaving this project permanently pinned.
+                SaveProjectOverlay(null);
                 _editorSettings = EditorSettings.Clone(_settings.Editor);
                 ApplyEditorSettings();
             }
@@ -6634,9 +6675,9 @@ namespace AIRoom.Shell.Editor
                 BuildTree();
                 UpdateDocumentState();
                 UpdateSelectionChrome();
+                SaveSettings();
             }
 
-            SaveSettings();
             LoadSettingsControls();
             ShowSettingsPanel(_settingsTab);
             ShowToast(EditorText.T("toast.pageReset"));
@@ -6646,6 +6687,34 @@ namespace AIRoom.Shell.Editor
         {
             if (!SettingsStore.Save(_paths, _settings))
                 ShowToast(EditorText.T("toast.settingsSaveFailed"));
+        }
+
+        /// <summary>
+        /// Persists editor preferences to this project's overlay. The app layer keeps its own values;
+        /// the overlay wins per key when the project is opened again (settings.md section 3.2).
+        /// </summary>
+        private void SaveProjectOverlay(EditorSettings values)
+        {
+            if (string.IsNullOrEmpty(_projectDirectory)) return;
+            var overlay = new EditorSettingsOverride();
+            if (values != null)
+            {
+                overlay.GridVisible = values.GridVisible;
+                overlay.GridSnap = values.GridSnap;
+                overlay.GridSize = values.GridSize;
+                overlay.AngleSnapDeg = values.AngleSnapDeg;
+                overlay.ScaleSnap = values.ScaleSnap;
+                overlay.AutosaveMinutes = values.AutosaveMinutes;
+                overlay.UndoLimit = values.UndoLimit;
+                overlay.ViewportCameraSpeed = values.ViewportCameraSpeed;
+                overlay.ShowStats = values.ShowStats;
+                overlay.ShowGizmos = values.ShowGizmos;
+                overlay.ImportScale = values.ImportScale;
+                overlay.ValidateOnSave = values.ValidateOnSave;
+            }
+            overlay.Normalize();
+            var result = ProjectSettingsStore.Save(_projectDirectory, overlay);
+            if (!result.Success) ShowToast(EditorText.T("toast.settingsSaveFailed"));
         }
 
         private void LoadSettingsControls()
@@ -6747,11 +6816,8 @@ namespace AIRoom.Shell.Editor
             _editorSettings.GridSize = grid;
             _editorSettings.AngleSnapDeg = angle;
             _editorSettings.AutosaveMinutes = autosave;
-            _settings.Editor.GridSize = grid;
-            _settings.Editor.AngleSnapDeg = angle;
-            _settings.Editor.AutosaveMinutes = autosave;
             ApplyEditorSettings();
-            SaveSettings();
+            SaveProjectOverlay(_editorSettings);
         }
 
         private void EditorToggle_Changed(object sender, RoutedEventArgs e)
@@ -6760,21 +6826,17 @@ namespace AIRoom.Shell.Editor
             _editorSettings.GridVisible = SettingsGridSwitch.IsChecked == true;
             _editorSettings.GridSnap = SettingsSnapSwitch.IsChecked == true;
             _editorSettings.ShowStats = SettingsStatsSwitch.IsChecked == true;
-            _settings.Editor.GridVisible = _editorSettings.GridVisible;
-            _settings.Editor.GridSnap = _editorSettings.GridSnap;
-            _settings.Editor.ShowStats = _editorSettings.ShowStats;
             ApplyEditorSettings();
-            SaveSettings();
+            SaveProjectOverlay(_editorSettings);
         }
 
         private void EditorSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (!_loaded || _settingsLoading) return;
             _editorSettings.ViewportCameraSpeed = Math.Round(e.NewValue, 2);
-            _settings.Editor.ViewportCameraSpeed = _editorSettings.ViewportCameraSpeed;
             SettingsCameraValue.Text = _editorSettings.ViewportCameraSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
             Viewport.CameraSpeed = _editorSettings.ViewportCameraSpeed;
-            SaveSettings();
+            SaveProjectOverlay(_editorSettings);
         }
 
         private void ApplyCommonSettings(bool resizeViewport)

@@ -10,7 +10,7 @@ using AIRoom.Settings;
 namespace AIRoom.Tests
 {
     /// <summary>
-    /// Executable form of docs/spec/settings.md (ST-01..ST-08). The
+    /// Executable form of docs/spec/settings.md (ST-01..ST-09). The
     /// settings engine is pure logic: no WPF, no Host, no file watcher.
     /// </summary>
     public sealed class SettingsTests
@@ -508,6 +508,91 @@ namespace AIRoom.Tests
     ""binding"": ""ui.hints"", ""future_field"": 1 } ]
 }");
             Assert.True(HasIssue(strictFuture, SettingsIssueCodes.Invalid, false));
+        }
+
+        // ---------------------------------------------------------------- ST-09 player change set
+
+        [Spec("ST-09", "the out-of-process player change set merges through app normalization")]
+        public void PendingSettingsExchange()
+        {
+            string dir = Temp.Dir();
+            try
+            {
+                string settingsPath = Path.Combine(dir, "settings.json");
+                string pendingPath = PendingSettingsStore.PathFor(settingsPath);
+                Assert.Equal(Path.Combine(dir, "state", "runtime-pending.json"), pendingPath);
+                Assert.Null(PendingSettingsStore.Load(pendingPath), "a missing change set is not an error");
+
+                Directory.CreateDirectory(Path.Combine(dir, "state"));
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/0.1"",
+  ""room_id"": ""studio-01"",
+  ""common"": { ""language"": ""ja"", ""reduce_motion"": true },
+  ""runtime"": { ""display_mode"": ""borderless"", ""quality"": ""ultra"", ""vsync"": false,
+                 ""fps_cap"": 144, ""pause_on_focus_loss"": false, ""master_volume"": 0.35, ""muted"": true },
+  ""room"": { ""audio.ambient.enabled"": true, ""audio.ambient.volume"": 0.4 }
+}");
+                var pending = PendingSettingsStore.Load(pendingPath);
+                Assert.NotNull(pending);
+                Assert.Equal("studio-01", pending.RoomId);
+
+                var settings = new AppSettings();
+                Assert.True(PendingSettingsStore.Apply(settings, pending));
+                Assert.Equal("ja", settings.Common.Language);
+                Assert.True(settings.Common.ReduceMotion);
+                Assert.Equal("borderless", settings.Runtime.DisplayMode);
+                Assert.Equal("ultra", settings.Runtime.Quality);
+                Assert.False(settings.Runtime.VSync);
+                Assert.Equal(144, settings.Runtime.FpsCap);
+                Assert.False(settings.Runtime.PauseOnFocusLoss);
+                Assert.Near(0.35, settings.Runtime.MasterVolume, 1e-9);
+                Assert.True(settings.Runtime.Muted);
+                Assert.True(settings.Rooms["studio-01"]["audio.ambient.enabled"].GetValue<bool>());
+                Assert.Near(0.4, settings.Rooms["studio-01"]["audio.ambient.volume"].GetValue<double>(), 1e-9);
+
+                // "system" means follow the OS again (null); an empty room map removes the overrides.
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/0.1"",
+  ""room_id"": ""studio-01"",
+  ""common"": { ""language"": ""system"" },
+  ""room"": {}
+}");
+                var clear = PendingSettingsStore.Load(pendingPath);
+                Assert.True(PendingSettingsStore.Apply(settings, clear));
+                Assert.Null(settings.Common.Language);
+                Assert.False(settings.Rooms.ContainsKey("studio-01"));
+
+                // Out-of-range values fall back to the built-in defaults (R-SET-3), never into the file.
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/0.1"",
+  ""common"": { ""language"": ""fr"" },
+  ""runtime"": { ""display_mode"": ""cinema"", ""quality"": ""insane"", ""fps_cap"": 77,
+                 ""master_volume"": 9, ""muted"": false }
+}");
+                var invalid = PendingSettingsStore.Load(pendingPath);
+                Assert.True(PendingSettingsStore.Apply(settings, invalid));
+                Assert.Null(settings.Common.Language, "an unsupported language is ignored");
+                Assert.Equal("windowed", settings.Runtime.DisplayMode);
+                Assert.Equal("high", settings.Runtime.Quality);
+                Assert.Equal(60, settings.Runtime.FpsCap);
+                Assert.Near(1.0, settings.Runtime.MasterVolume, 1e-9);
+                Assert.False(settings.Runtime.Muted);
+
+                // A file from a future or foreign schema is ignored as a whole.
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/9.9"",
+  ""common"": { ""language"": ""ja"" }
+}");
+                Assert.Null(PendingSettingsStore.Load(pendingPath));
+
+                PendingSettingsStore.Delete(pendingPath);
+                Assert.False(File.Exists(pendingPath));
+                PendingSettingsStore.Delete(pendingPath);
+            }
+            finally
+            {
+                Temp.Delete(dir);
+            }
         }
     }
 }

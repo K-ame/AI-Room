@@ -21,6 +21,10 @@ namespace AIRoom.Unity
         public bool WallShown;
         /// <summary>Wallpaper has no mouse focus, so its tiles are display-only.</summary>
         public bool WallInteractive;
+        /// <summary>Camera buttons and hotkeys are allowed (camera.user_switch).</summary>
+        public bool CameraSwitchEnabled = true;
+        /// <summary>The player was launched from the editor; Home returns to the editor instead.</summary>
+        public bool Playtest;
     }
 
     /// <summary>
@@ -37,8 +41,10 @@ namespace AIRoom.Unity
         private readonly Action _expand;
         private readonly Action _toggleWall;
         private readonly Action<int> _selectCamera;
-        private readonly Font _font;
+        private Font _font;
+        private readonly PlaybackSettingsPanel _settingsPanel;
         private readonly List<Texture2D> _textures = new List<Texture2D>();
+        private readonly Dictionary<Color, Texture2D> _textureCache = new Dictionary<Color, Texture2D>();
         private GUIStyle _panel;
         private GUIStyle _muted;
         private GUIStyle _error;
@@ -47,11 +53,17 @@ namespace AIRoom.Unity
         private GUIStyle _centerTitle;
         private GUIStyle _centerBody;
         private GUIStyle _petButton;
+        private GUIStyle _toastText;
         private Texture2D _wallBackdrop;
+        private Texture2D _toastBackdrop;
         private bool _stylesReady;
+        private float _styleScale;
+        private float _scale = 1f;
+        private string _toast;
+        private float _toastUntil;
 
-        public PlaybackOverlay(Action resume, Action quit, Action nextCamera, Action toPet = null,
-            Action toWallpaper = null, Action expand = null, Action toggleWall = null,
+        public PlaybackOverlay(IPlaybackSettingsHost settings, Action resume, Action quit, Action nextCamera,
+            Action toPet = null, Action toWallpaper = null, Action expand = null, Action toggleWall = null,
             Action<int> selectCamera = null)
         {
             _resume = resume;
@@ -63,11 +75,52 @@ namespace AIRoom.Unity
             _toggleWall = toggleWall;
             _selectCamera = selectCamera;
             _font = PickFont();
+            if (settings != null) _settingsPanel = new PlaybackSettingsPanel(settings, _font);
+        }
+
+        /// <summary>True while the pause-layer settings pages are open.</summary>
+        public bool SettingsOpen
+        {
+            get { return _settingsPanel != null && _settingsPanel.Visible; }
+        }
+
+        public void CloseSettings()
+        {
+            if (_settingsPanel != null) _settingsPanel.Close();
+        }
+
+        /// <summary>Diagnostics (--open-settings): opens a page without simulating input.</summary>
+        public void OpenSettings(string tab)
+        {
+            if (_settingsPanel == null) return;
+            _settingsPanel.Open();
+            _settingsPanel.SelectTab(tab);
+        }
+
+        /// <summary>Short status line above the bottom edge (camera switches, hint style detailed).</summary>
+        public void ShowHint(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            _toast = text;
+            _toastUntil = Time.realtimeSinceStartup + 3f;
+        }
+
+        /// <summary>The UI language changed; rebuild every style with a font that covers the new script.</summary>
+        public void RefreshFont()
+        {
+            _font = PickFont();
+            _stylesReady = false;
+            if (_settingsPanel != null) _settingsPanel.SetFont(_font);
         }
 
         public void Draw(PlaybackViewModel view)
         {
             if (view == null) return;
+            // The overlay follows the screen size, but it must not scale with GUI.matrix: an IMGUI
+            // font is rasterized at its style font size and then matrix-scaled, which turns 2x text
+            // into a blurry bitmap. Everything below is laid out in real pixels, with S() mapping
+            // the 1280x720 design units.
+            _scale = Mathf.Clamp(Screen.height / 720f, 0.8f, 2.2f);
             EnsureStyles();
             if (view.WallShown && !view.Loading && string.IsNullOrEmpty(view.Error))
                 DrawWall(view);
@@ -82,30 +135,63 @@ namespace AIRoom.Unity
                 return;
             }
 
-            float scale = Mathf.Clamp(Screen.height / 720f, 0.8f, 2.2f);
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
+            float width = Screen.width;
+            float height = Screen.height;
 
             if (view.Loading)
             {
                 DrawCenterCard(width, height, PlayerText.T("player.loading.title"),
                     string.IsNullOrEmpty(view.LoadingText) ? PlayerText.T("player.loading.package") : view.LoadingText, null);
-                GUI.matrix = previous;
                 return;
             }
 
             if (!string.IsNullOrEmpty(view.Error))
             {
                 DrawError(width, height, view);
-                GUI.matrix = previous;
                 return;
             }
 
-            if (view.Paused) DrawPause(width, height, view);
+            if (_settingsPanel != null && _settingsPanel.Visible)
+            {
+                _settingsPanel.Draw(width, height, _scale);
+            }
+            else if (view.Paused)
+            {
+                DrawPause(width, height, view);
+            }
+            else
+            {
+                DrawToast(width, height);
+            }
+        }
 
-            GUI.matrix = previous;
+        /// <summary>Maps 1280x720 design units to real pixels.</summary>
+        private float S(float value)
+        {
+            return value * _scale;
+        }
+
+        /// <summary>A font size that stays crisp because it is rasterized at the real pixel size.</summary>
+        private int F(int size)
+        {
+            return Mathf.Max(1, Mathf.RoundToInt(size * _scale));
+        }
+
+        /// <summary>Camera hints are drawn only while the room is being watched, never over a layer.</summary>
+        private void DrawToast(float width, float height)
+        {
+            if (string.IsNullOrEmpty(_toast)) return;
+            if (Time.realtimeSinceStartup >= _toastUntil)
+            {
+                _toast = null;
+                return;
+            }
+
+            float textWidth = _toastText.CalcSize(new GUIContent(_toast)).x;
+            float boxWidth = Mathf.Min(width - S(40f), textWidth + S(32f));
+            var rect = new Rect((width - boxWidth) * 0.5f, height - S(72f), boxWidth, S(32f));
+            GUI.DrawTexture(rect, _toastBackdrop, ScaleMode.StretchToFill);
+            GUI.Label(rect, _toast, _toastText);
         }
 
         /// <summary>
@@ -114,11 +200,8 @@ namespace AIRoom.Unity
         /// </summary>
         private void DrawWall(PlaybackViewModel view)
         {
-            float scale = Mathf.Clamp(Screen.height / 720f, 0.8f, 2.2f);
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
+            float width = Screen.width;
+            float height = Screen.height;
             GUI.DrawTexture(new Rect(0f, 0f, width, height), _wallBackdrop);
 
             MonitorWall wall = view.Wall;
@@ -130,10 +213,10 @@ namespace AIRoom.Unity
                     Rect feed = wall.FeedAt(i);
                     // Snap tile edges to whole screen pixels so neighbouring feeds share a boundary
                     // exactly; otherwise fractional GUI coordinates leave hairline seams.
-                    float left = Mathf.Round(feed.x * Screen.width) / scale;
-                    float top = Mathf.Round(feed.y * Screen.height) / scale;
-                    float right = Mathf.Round((feed.x + feed.width) * Screen.width) / scale;
-                    float bottom = Mathf.Round((feed.y + feed.height) * Screen.height) / scale;
+                    float left = Mathf.Round(feed.x * Screen.width);
+                    float top = Mathf.Round(feed.y * Screen.height);
+                    float right = Mathf.Round((feed.x + feed.width) * Screen.width);
+                    float bottom = Mathf.Round((feed.y + feed.height) * Screen.height);
                     var rect = new Rect(left, top, right - left, bottom - top);
                     Texture texture = wall.TextureAt(i);
                     if (texture != null)
@@ -148,28 +231,30 @@ namespace AIRoom.Unity
                     }
                 }
             }
-
-            GUI.matrix = previous;
         }
 
         private void DrawPause(float width, float height, PlaybackViewModel view)
         {
             GUI.Box(new Rect(0f, 0f, width, height), GUIContent.none, _overlay);
-            float cardWidth = 420f;
-            var card = new Rect((width - cardWidth) * 0.5f, height * 0.5f - 135f, cardWidth, 270f);
+            float cardWidth = S(420f);
+            float cardHeight = S(330f);
+            var card = new Rect((width - cardWidth) * 0.5f, height * 0.5f - cardHeight * 0.5f, cardWidth, cardHeight);
             GUI.Box(card, GUIContent.none, _panel);
-            GUI.Label(new Rect(card.x + 24f, card.y + 22f, card.width - 48f, 32f), PlayerText.T("player.pause.title"), _centerTitle);
-            GUI.Label(new Rect(card.x + 24f, card.y + 62f, card.width - 48f, 60f),
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(22f), card.width - S(48f), S(32f)),
+                PlayerText.T("player.pause.title"), _centerTitle);
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(62f), card.width - S(48f), S(60f)),
                 PlayerText.T("player.pause.body"), _centerBody);
 
-            if (GUI.Button(new Rect(card.x + 24f, card.y + 140f, 180f, 38f), PlayerText.T("player.pause.resume"), _button)) _resume();
-            if (GUI.Button(new Rect(card.x + card.width - 204f, card.y + 140f, 180f, 38f), PlayerText.T("player.home"), _button)) _quit();
-            if (view.CameraCount > 1)
+            if (GUI.Button(new Rect(card.x + S(24f), card.y + S(132f), S(180f), S(38f)),
+                    PlayerText.T("player.pause.resume"), _button)) _resume();
+            if (GUI.Button(new Rect(card.x + card.width - S(204f), card.y + S(132f), S(180f), S(38f)),
+                    PlayerText.T(view.Playtest ? "player.pause.backToEditor" : "player.home"), _button)) _quit();
+            if (view.CameraSwitchEnabled && view.CameraCount > 1)
             {
-                if (GUI.Button(new Rect(card.x + 24f, card.y + 188f, 180f, 30f),
+                if (GUI.Button(new Rect(card.x + S(24f), card.y + S(180f), S(180f), S(30f)),
                         PlayerText.T("player.pause.nextCamera"), _button) && _nextCamera != null)
                     _nextCamera();
-                if (_toggleWall != null && GUI.Button(new Rect(card.x + 216f, card.y + 188f, 180f, 30f),
+                if (_toggleWall != null && GUI.Button(new Rect(card.x + S(216f), card.y + S(180f), S(180f), S(30f)),
                         PlayerText.T(view.WallShown ? "player.pause.wallExit" : "player.pause.wall"), _button))
                     _toggleWall();
             }
@@ -180,17 +265,22 @@ namespace AIRoom.Unity
             string wallpaperLabel = PlayerText.T("player.pause.wallpaper");
             if (pet && wallpaper)
             {
-                if (GUI.Button(new Rect(card.x + 24f, card.y + 226f, 180f, 30f), petLabel, _button)) _toPet();
-                if (GUI.Button(new Rect(card.x + 216f, card.y + 226f, 180f, 30f), wallpaperLabel, _button)) _toWallpaper();
+                if (GUI.Button(new Rect(card.x + S(24f), card.y + S(218f), S(180f), S(30f)), petLabel, _button)) _toPet();
+                if (GUI.Button(new Rect(card.x + S(216f), card.y + S(218f), S(180f), S(30f)), wallpaperLabel, _button)) _toWallpaper();
             }
-            else if (pet && GUI.Button(new Rect(card.x + 24f, card.y + 226f, 372f, 30f), petLabel, _button))
+            else if (pet && GUI.Button(new Rect(card.x + S(24f), card.y + S(218f), S(372f), S(30f)), petLabel, _button))
             {
                 _toPet();
             }
-            else if (wallpaper && GUI.Button(new Rect(card.x + 24f, card.y + 226f, 372f, 30f), wallpaperLabel, _button))
+            else if (wallpaper && GUI.Button(new Rect(card.x + S(24f), card.y + S(218f), S(372f), S(30f)), wallpaperLabel, _button))
             {
                 _toWallpaper();
             }
+
+            if (_settingsPanel != null &&
+                GUI.Button(new Rect(card.x + S(24f), card.y + S(262f), S(372f), S(34f)),
+                    PlayerText.T("player.pause.settings"), _button))
+                _settingsPanel.Open();
         }
 
         /// <summary>
@@ -223,37 +313,38 @@ namespace AIRoom.Unity
 
         private void DrawPetCard(float width, float height, string title, string body, string action, Action onClick)
         {
-            float cardWidth = Mathf.Clamp(width - 48f, 240f, 420f);
-            const float cardHeight = 190f;
+            float cardWidth = Mathf.Clamp(width - S(48f), S(240f), S(420f));
+            float cardHeight = S(190f);
             var card = new Rect((width - cardWidth) * 0.5f, (height - cardHeight) * 0.5f, cardWidth, cardHeight);
             GUI.Box(card, GUIContent.none, _panel);
-            GUI.Label(new Rect(card.x + 20f, card.y + 18f, card.width - 40f, 30f), title, _centerTitle);
-            GUI.Label(new Rect(card.x + 20f, card.y + 56f, card.width - 40f, 74f), body, _error);
+            GUI.Label(new Rect(card.x + S(20f), card.y + S(18f), card.width - S(40f), S(30f)), title, _centerTitle);
+            GUI.Label(new Rect(card.x + S(20f), card.y + S(56f), card.width - S(40f), S(74f)), body, _error);
             if (!string.IsNullOrEmpty(action) && onClick != null &&
-                GUI.Button(new Rect(card.x + card.width * 0.5f - 80f, card.y + 138f, 160f, 34f), action, _button))
+                GUI.Button(new Rect(card.x + card.width * 0.5f - S(80f), card.y + S(138f), S(160f), S(34f)), action, _button))
                 onClick();
         }
 
         private void DrawError(float width, float height, PlaybackViewModel view)
         {
             GUI.Box(new Rect(0f, 0f, width, height), GUIContent.none, _overlay);
-            float cardWidth = Mathf.Min(620f, width - 60f);
-            var card = new Rect((width - cardWidth) * 0.5f, height * 0.5f - 150f, cardWidth, 300f);
+            float cardWidth = Mathf.Min(S(620f), width - S(60f));
+            var card = new Rect((width - cardWidth) * 0.5f, height * 0.5f - S(150f), cardWidth, S(300f));
             GUI.Box(card, GUIContent.none, _panel);
-            GUI.Label(new Rect(card.x + 24f, card.y + 22f, card.width - 48f, 32f), PlayerText.T("player.error.title"), _centerTitle);
-            GUI.Label(new Rect(card.x + 24f, card.y + 70f, card.width - 48f, 150f), view.Error, _error);
-            if (GUI.Button(new Rect(card.x + card.width * 0.5f - 90f, card.y + 230f, 180f, 38f), PlayerText.T("player.home"), _button)) _quit();
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(22f), card.width - S(48f), S(32f)), PlayerText.T("player.error.title"), _centerTitle);
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(70f), card.width - S(48f), S(150f)), view.Error, _error);
+            if (GUI.Button(new Rect(card.x + card.width * 0.5f - S(90f), card.y + S(230f), S(180f), S(38f)),
+                    PlayerText.T("player.home"), _button)) _quit();
         }
 
         private void DrawCenterCard(float width, float height, string title, string body, string hint)
         {
             GUI.Box(new Rect(0f, 0f, width, height), GUIContent.none, _overlay);
-            var card = new Rect((width - 460f) * 0.5f, height * 0.5f - 100f, 460f, 190f);
+            var card = new Rect((width - S(460f)) * 0.5f, height * 0.5f - S(100f), S(460f), S(190f));
             GUI.Box(card, GUIContent.none, _panel);
-            GUI.Label(new Rect(card.x + 24f, card.y + 24f, card.width - 48f, 30f), title, _centerTitle);
-            GUI.Label(new Rect(card.x + 24f, card.y + 66f, card.width - 48f, 80f), body, _centerBody);
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(24f), card.width - S(48f), S(30f)), title, _centerTitle);
+            GUI.Label(new Rect(card.x + S(24f), card.y + S(66f), card.width - S(48f), S(80f)), body, _centerBody);
             if (!string.IsNullOrEmpty(hint))
-                GUI.Label(new Rect(card.x + 24f, card.y + 148f, card.width - 48f, 24f), hint, _muted);
+                GUI.Label(new Rect(card.x + S(24f), card.y + S(148f), card.width - S(48f), S(24f)), hint, _muted);
         }
 
         /// <summary>
@@ -293,8 +384,9 @@ namespace AIRoom.Unity
 
         private void EnsureStyles()
         {
-            if (_stylesReady) return;
+            if (_stylesReady && Mathf.Approximately(_styleScale, _scale)) return;
             _stylesReady = true;
+            _styleScale = _scale;
 
             _panel = new GUIStyle(GUI.skin.box);
             _panel.normal.background = MakeTexture(new Color(0.055f, 0.065f, 0.082f, 0.91f));
@@ -312,7 +404,7 @@ namespace AIRoom.Unity
 
             _button = new GUIStyle(GUI.skin.button);
             if (_font != null) _button.font = _font;
-            _button.fontSize = 14;
+            _button.fontSize = F(14);
             _button.normal.textColor = new Color(0.9f, 0.92f, 0.96f);
             _button.hover.textColor = Color.white;
             _button.normal.background = MakeTexture(new Color(0.16f, 0.19f, 0.24f, 0.98f));
@@ -322,7 +414,7 @@ namespace AIRoom.Unity
 
             _petButton = new GUIStyle(GUI.skin.button);
             if (_font != null) _petButton.font = _font;
-            _petButton.fontSize = 14;
+            _petButton.fontSize = F(14);
             _petButton.alignment = TextAnchor.MiddleCenter;
             _petButton.normal.textColor = new Color(0.92f, 0.94f, 0.97f, 0.9f);
             _petButton.hover.textColor = Color.white;
@@ -331,14 +423,18 @@ namespace AIRoom.Unity
             _petButton.active.background = MakeTexture(new Color(0.31f, 0.55f, 0.6f, 0.95f));
             _petButton.border = new RectOffset(1, 1, 1, 1);
 
+            _toastText = Style(13, new Color(0.92f, 0.95f, 0.99f), FontStyle.Normal);
+            _toastText.alignment = TextAnchor.MiddleCenter;
+
             _wallBackdrop = MakeTexture(new Color(0.012f, 0.014f, 0.018f, 1f));
+            _toastBackdrop = MakeTexture(new Color(0.04f, 0.05f, 0.065f, 0.86f));
         }
 
         private GUIStyle Style(int size, Color color, FontStyle fontStyle)
         {
             var style = new GUIStyle(GUI.skin.label);
             if (_font != null) style.font = _font;
-            style.fontSize = size;
+            style.fontSize = F(size);
             style.fontStyle = fontStyle;
             style.normal.textColor = color;
             style.richText = false;
@@ -347,9 +443,12 @@ namespace AIRoom.Unity
 
         private Texture2D MakeTexture(Color color)
         {
+            Texture2D cached;
+            if (_textureCache.TryGetValue(color, out cached) && cached != null) return cached;
             var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             texture.SetPixel(0, 0, color);
             texture.Apply();
+            _textureCache[color] = texture;
             _textures.Add(texture);
             return texture;
         }
@@ -359,12 +458,14 @@ namespace AIRoom.Unity
             foreach (var texture in _textures)
                 if (texture != null) UnityEngine.Object.Destroy(texture);
             _textures.Clear();
+            _textureCache.Clear();
         }
     }
 
     /// <summary>
     /// Geometry of the two hover buttons on the pet surface. Shared by the overlay and the player so a
-    /// press that starts on a button never also starts a window drag.
+    /// press that starts on a button never also starts a window drag. Sizes are 1280x720 design units
+    /// scaled to the real screen, matching the overlay's S() mapping.
     /// </summary>
     public static class PetButtons
     {
@@ -372,14 +473,23 @@ namespace AIRoom.Unity
         public const float Margin = 8f;
         public const float Gap = 6f;
 
+        private static float Scale
+        {
+            get { return Mathf.Clamp(Screen.height / 720f, 0.8f, 2.2f); }
+        }
+
         public static Rect Expand(float width)
         {
-            return new Rect(width - Margin - Size * 2f - Gap, Margin, Size, Size);
+            float s = Scale;
+            float size = Size * s;
+            return new Rect(width - (Margin + Size * 2f + Gap) * s, Margin * s, size, size);
         }
 
         public static Rect Close(float width)
         {
-            return new Rect(width - Margin - Size, Margin, Size, Size);
+            float s = Scale;
+            float size = Size * s;
+            return new Rect(width - (Margin + Size) * s, Margin * s, size, size);
         }
 
         public static bool Hits(Vector2 guiPoint, float width)

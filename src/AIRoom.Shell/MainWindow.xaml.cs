@@ -748,11 +748,13 @@ namespace AIRoom.Shell
                 session = PlaybackLauncher.Launch(
                     item,
                     _paths,
+                    _settings,
                     message =>
                     {
                         if (!ReferenceEquals(_playback, session)) return;
                         _playback = null;
                         if (session != null) session.Dispose();
+                        ApplyPlayerSettings();
                         if (WindowState == WindowState.Minimized)
                             WindowState = _windowStateBeforePlayback;
                         ShowDialogInternal(TF("dialog.playbackFailed", ("title", item.Title)), message, T("dialog.close"), null, null, null);
@@ -769,6 +771,7 @@ namespace AIRoom.Shell
                         _playback = null;
                         if (session != null) session.Dispose();
                         WindowState = _windowStateBeforePlayback;
+                        ApplyPlayerSettings();
                         Activate();
                         ShowToast(T("toast.returned"));
                     });
@@ -1412,6 +1415,26 @@ namespace AIRoom.Shell
         {
             if (!SettingsStore.Save(_paths, _settings))
                 ShowToast(T("toast.settingsSaveFailed"));
+        }
+
+        /// <summary>
+        /// The player's pause layer changes the shared settings while Home is minimized. When the
+        /// session ends (or fails), merge that change set and refresh what depends on it.
+        /// </summary>
+        private void ApplyPlayerSettings()
+        {
+            if (!SettingsStore.ApplyPending(_paths, _settings)) return;
+            string languageBefore = LocalizationManager.Instance.Language;
+            LocalizationManager.Instance.SetLanguage(_settings.Common.Language);
+            ThemeManager.Apply(_settings.Common.Theme);
+            ApplyUiScale();
+            LoadSettingsControls();
+            if (!string.Equals(languageBefore, LocalizationManager.Instance.Language, StringComparison.Ordinal))
+            {
+                ReloadLibrary(false);
+                ReloadProjects(false);
+                UpdateViewModeButtons();
+            }
         }
 
         // =====================================================================

@@ -20,6 +20,7 @@ namespace AIRoom.Unity
         private readonly List<int> _wallIndices = new List<int>();
         private AudioListener _listener;
         private int _active = -1;
+        private int _primary;
         private bool _wall;
 
         public int Count
@@ -105,8 +106,21 @@ namespace AIRoom.Unity
                 // reparenting that transform to itself zeroed the camera's position and rotation.
                 var listenerObject = new GameObject("AudioListener");
                 _listener = listenerObject.AddComponent<AudioListener>();
-                Activate(PrimaryIndex(room));
+                _primary = FindPrimaryIndex(room);
+                Activate(_primary);
             }
+        }
+
+        /// <summary>Index of the room's primary camera; the fixed view when auto-director is off.</summary>
+        public int PrimaryIndex
+        {
+            get { return _primary; }
+        }
+
+        /// <summary>Returns to the primary camera (settings.md camera.auto_director = false).</summary>
+        public bool ActivatePrimary()
+        {
+            return Activate(_primary);
         }
 
         private static Camera CreateCamera(CameraDef definition, SceneBuildResult scene, Color background, Transform parent)
@@ -260,7 +274,7 @@ namespace AIRoom.Unity
         /// resolves a missing <c>primary</c> flag to cameras[0], so the fallback here is only for an
         /// unexpected mismatch between room data and successfully created cameras.
         /// </summary>
-        private int PrimaryIndex(RoomDefinition room)
+        private int FindPrimaryIndex(RoomDefinition room)
         {
             CameraDef primary = room == null ? null : room.PrimaryCamera();
             if (primary != null)

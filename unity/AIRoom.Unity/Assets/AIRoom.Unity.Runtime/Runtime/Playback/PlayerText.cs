@@ -14,6 +14,7 @@ namespace AIRoom.Unity
     {
         private const string ResourceRoot = "AIRoomStrings";
 
+        private static Dictionary<string, Dictionary<string, string>> _catalogs;
         private static UiLocalization _localization;
 
         public static string Language
@@ -27,9 +28,9 @@ namespace AIRoom.Unity
         /// </summary>
         public static void Initialize(string requested)
         {
-            if (_localization != null) return;
+            if (_catalogs != null) return;
 
-            var catalogs = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            _catalogs = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             var codec = new UnityJsonCodec();
             foreach (string language in UiLocalization.SupportedLanguages)
             {
@@ -42,7 +43,7 @@ namespace AIRoom.Unity
                 try
                 {
                     Dictionary<string, string> catalog = codec.Deserialize<Dictionary<string, string>>(asset.text);
-                    if (catalog != null) catalogs[language] = catalog;
+                    if (catalog != null) _catalogs[language] = catalog;
                 }
                 catch (Exception ex)
                 {
@@ -50,8 +51,18 @@ namespace AIRoom.Unity
                 }
             }
 
-            string system = SystemLanguageCode();
-            _localization = new UiLocalization(catalogs, UiLocalization.Resolve(requested, system),
+            SetLanguage(requested);
+        }
+
+        /// <summary>
+        /// Switches the UI language without restarting. The player's pause layer calls this from the
+        /// settings page; null follows the OS language (settings.md section 4).
+        /// </summary>
+        public static void SetLanguage(string requested)
+        {
+            if (_catalogs == null) return;
+            _localization = new UiLocalization(_catalogs,
+                UiLocalization.Resolve(requested, SystemLanguageCode()),
                 key => Debug.Log("[AIRoom] strings: missing key " + key));
             Debug.Log("[AIRoom] strings: language=" + _localization.Language +
                       (string.IsNullOrEmpty(requested) ? " (system)" : " (requested)"));

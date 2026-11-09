@@ -235,6 +235,17 @@ namespace AIRoom.Host
                 case "/state":
                     Respond(context, 200, JsonSerializer.Serialize(_host.World.ExportSnapshot(), AirJson.Indented));
                     return;
+
+                case "/shutdown":
+                    // The desktop shell uses this to stop a playback Host without a hard kill, so the
+                    // world snapshot is saved and the lock is released before the process exits.
+                    // Close the response first: the main thread may tear the listener down before
+                    // this worker reaches the finally block, and a truncated reply would make the
+                    // caller fall back to a hard kill.
+                    Respond(context, 200, JsonSerializer.Serialize(new { ok = true }, AirJson.Compact));
+                    try { context.Response.Close(); } catch (Exception) { }
+                    _host.RequestShutdown();
+                    return;
             }
         }
 
@@ -276,6 +287,7 @@ namespace AIRoom.Host
                 case "/observer": return "POST";
                 case "/events": return "GET";
                 case "/state": return "GET";
+                case "/shutdown": return "POST";
                 default: return null;
             }
         }

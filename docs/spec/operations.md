@@ -12,7 +12,7 @@
 | macOS | `~/Library/Application Support/AIRoom/` |
 | 便携模式 | 程序目录下的 `airoom-data/`（只能由用户显式启用） |
 
-目录内：`state/`（世界快照）、`logs/`、`crashes/`（可选转储）、`settings.json`、`token`。令牌文件权限必须仅当前用户可读（类 Unix 0600）。写状态与设置必须原子（临时文件 + 替换）。
+目录内：`state/`（世界快照与播放器变更集 `runtime-pending.json`）、`logs/`、`crashes/`（可选转储）、`settings.json`、`token`。令牌文件权限必须仅当前用户可读（类 Unix 0600）。写状态与设置必须原子（临时文件 + 替换）。变更集是短暂文件，由 Shell 合并后删除（`settings.md` §3.4）。
 v0.1 的 `~/.airoom/token` 与 `./airoom-state.json` 在首次启动 v0.2 时读取一次并写入新位置；旧文件保留不删，打印一次迁移提示。
 
 ## 2. 日志
@@ -35,6 +35,7 @@ v0.1 的 `~/.airoom/token` 与 `./airoom-state.json` 在首次启动 v0.2 时读
 
 - `Program.Main` 顶层捕获未处理异常：写日志与标准错误，退出码 1。
 - Windows 可选生成 minidump 到 `crashes/`，最多保留 3 份，单个 ≤ 200 MiB；默认开启转储、绝不上传。
+- Shell 结束播放时先请求 `POST /shutdown` 并等待退出，Host 保存快照、释放数据目录锁；仅在超时后才强杀。因此正常播放结束不再产生“上次未正常退出”提示。
 - 启动时若发现陈旧锁（上次未正常退出留下的 `host.lock`），接管后提示日志目录；不得自动重试或自动重启。
 - 崩溃报告与诊断包都不含房间正文、令牌或用户主目录。
 

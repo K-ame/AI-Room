@@ -43,6 +43,10 @@ namespace AIRoom.Unity
         private float _masterVolume = 1f;
         private bool _muted;
         private bool _shutdown;
+        private bool _ambientEnabled = true;
+        private float _ambientVolume = 1f;
+        private bool _effectsEnabled = true;
+        private float _effectsVolume = 1f;
 
         public float MasterVolume { get { return _masterVolume; } }
         public bool Muted { get { return _muted; } }
@@ -282,7 +286,7 @@ namespace AIRoom.Unity
 
         private void PlayCues()
         {
-            if (_paused) return;
+            if (_paused || !_effectsEnabled) return;
             for (int i = 0; i < _cues.Count; i++)
             {
                 AudioCue cue = _cues[i];
@@ -300,7 +304,7 @@ namespace AIRoom.Unity
                 }
                 else
                 {
-                    _oneShot.PlayOneShot(clip, Mathf.Clamp01((float)cue.Volume));
+                    _oneShot.PlayOneShot(clip, Mathf.Clamp01((float)cue.Volume * _effectsVolume));
                 }
             }
         }
@@ -311,7 +315,7 @@ namespace AIRoom.Unity
             AudioSource source = NewSource("Loop:" + (cue.Source ?? "cue"));
             source.clip = clip;
             source.loop = true;
-            source.volume = Mathf.Clamp01((float)cue.Volume);
+            source.volume = Mathf.Clamp01((float)cue.Volume * _effectsVolume);
             source.Play();
             _loops.Add(source);
         }
@@ -340,23 +344,53 @@ namespace AIRoom.Unity
             if (paused) StopLoops();
         }
 
-        public void ToggleMuted()
+        /// <summary>
+        /// Applies the runtime master volume and mute (settings.md section 6). The values still mirror
+        /// PlayerPrefs so a player started without the shell keeps its last audio state.
+        /// </summary>
+        public void ApplyMaster(float volume, bool muted)
         {
-            _muted = !_muted;
+            _masterVolume = Mathf.Clamp01(volume);
+            _muted = muted;
+            PlayerPrefs.SetFloat(VolumeKey, _masterVolume);
             PlayerPrefs.SetInt(MutedKey, _muted ? 1 : 0);
             PlayerPrefs.Save();
             ApplyMasterVolume();
         }
 
+        /// <summary>
+        /// Applies the author's audio bindings. Ambient and effect volumes are multipliers on the
+        /// per-entry volume; the master volume multiplies on top of them (settings.md section 7.4).
+        /// </summary>
+        public void SetAuthorMix(bool ambientEnabled, float ambientVolume, bool effectsEnabled, float effectsVolume)
+        {
+            _ambientEnabled = ambientEnabled;
+            _ambientVolume = Mathf.Clamp01(ambientVolume);
+            _effectsEnabled = effectsEnabled;
+            _effectsVolume = Mathf.Clamp01(effectsVolume);
+            if (!_ambientEnabled) ForEachAmbient(voice => voice.Source.volume = 0f);
+        }
+
+        public void ToggleMuted()
+        {
+            ApplyMaster(_masterVolume, !_muted);
+        }
+
         /// <summary>Steps the master volume; raising it also clears mute so the change is audible.</summary>
         public void AdjustMasterVolume(float delta)
         {
-            _masterVolume = Mathf.Clamp01(_masterVolume + delta);
-            if (_muted && delta > 0f) _muted = false;
-            PlayerPrefs.SetFloat(VolumeKey, _masterVolume);
-            PlayerPrefs.SetInt(MutedKey, _muted ? 1 : 0);
-            PlayerPrefs.Save();
-            ApplyMasterVolume();
+            float volume = Mathf.Clamp01(_masterVolume + delta);
+            bool muted = _muted && delta <= 0f;
+            ApplyMaster(volume, muted);
+        }
+
+        private void ForEachAmbient(Action<AmbientVoice> action)
+        {
+            for (int i = 0; i < _ambient.Count; i++)
+            {
+                AmbientVoice voice = _ambient[i];
+                if (voice.Source != null) action(voice);
+            }
         }
 
         private void ApplyMasterVolume()
@@ -373,8 +407,9 @@ namespace AIRoom.Unity
                 AmbientVoice voice = _ambient[i];
                 if (voice.Source == null) continue;
 
-                float target = _paused ? 0f : voice.Volume;
-                if (!_paused && voice.Paused)
+                bool silent = _paused || !_ambientEnabled;
+                float target = silent ? 0f : voice.Volume * _ambientVolume;
+                if (!silent && voice.Paused)
                 {
                     voice.Source.UnPause();
                     voice.Paused = false;
@@ -384,7 +419,7 @@ namespace AIRoom.Unity
                     ? target
                     : Mathf.MoveTowards(voice.Source.volume, target, delta / voice.FadeSeconds);
 
-                if (_paused && !voice.Paused && voice.Source.volume <= 0.0001f)
+                if (silent && !voice.Paused && voice.Source.volume <= 0.0001f)
                 {
                     if (voice.Source.isPlaying) voice.Source.Pause();
                     voice.Paused = true;

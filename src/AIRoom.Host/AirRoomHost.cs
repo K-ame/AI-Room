@@ -46,6 +46,18 @@ namespace AIRoom.Host
             _output = options.Output ?? Console.Out;
         }
 
+        /// <summary>
+        /// Raised on the HTTP worker when a client calls POST /shutdown. The process entry point turns
+        /// this into the same graceful stop as Ctrl+C, so state is saved and the lock is released.
+        /// </summary>
+        public event Action ShutdownRequested;
+
+        internal void RequestShutdown()
+        {
+            Action handler = ShutdownRequested;
+            if (handler != null) handler();
+        }
+
         /// <summary>Loads and validates the room, creates the world, binds 127.0.0.1, starts ticking (unless BackgroundTick is false).</summary>
         public void Start()
         {

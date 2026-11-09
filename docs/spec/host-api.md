@@ -74,6 +74,7 @@ Exit codes: `0` normal exit or `--diagnose` completed; `1` unhandled exception (
 | `POST /observer` | Set observer presence. The semantics are only "whether someone is currently watching the screen", with no identity, camera, or gaze tracking; used by the viewer window, tests, and the Unity side | `{"present":true}` | 200 `{"ok":true}` |
 | `GET /events` | Drain and clear events (for integrations and tests that do not use webhooks) | — | 200 `{"events":[...]}` |
 | `GET /state` | For debugging: current snapshot | — | 200 `WorldSnapshot` |
+| `POST /shutdown` | Ask the host to stop gracefully. The desktop shell uses it at playback end so state is saved and the data-directory lock is released (same path as Ctrl+C; a `{"ok":true}` response is sent first) | `{}` (may be empty) | 200 `{"ok":true}` |
 
 `PlanRequest` fields: `steps`, `replace`, and two optional hardening fields:
 
@@ -103,7 +104,7 @@ Unknown path: 404; a known path with an unsupported method: 405 (the `allow` hea
 
 ## 5. Persistence
 
-- Snapshot write times: every 30 seconds; on normal exit (Ctrl+C / SIGTERM); after every accepted `plan`.
+- Snapshot write times: every 30 seconds; on normal exit (Ctrl+C / SIGTERM / `POST /shutdown`); after every accepted `plan`.
 - Atomic write: write a temporary file first, then replace; never leave half a file.
 - At startup, if the state file exists and its `RoomId` matches the room, import it; otherwise rename the old file to `.bak` and start with fresh state (printing a warning). A corrupt file is likewise renamed to `.bak`; must not crash.
 - After import, call `World.AbandonPlan()` once: character state, object state, and the life log are preserved, but plans submitted before shutdown are not replayed, and world time is aligned directly with the local clock (`world-core.md` R-TIME-4).

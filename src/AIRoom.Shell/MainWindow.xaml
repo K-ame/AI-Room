@@ -1261,6 +1261,7 @@
                       <ComboBox x:Name="RuntimeDisplayCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
                                 SelectedValuePath="Tag" SelectionChanged="RuntimeCombo_Changed">
                         <ComboBoxItem loc:Loc.Key="settings.displayWindowed" Tag="windowed" />
+                        <ComboBoxItem loc:Loc.Key="settings.displayBorderless" Tag="borderless" />
                         <ComboBoxItem loc:Loc.Key="settings.displayFullscreen" Tag="fullscreen" />
                       </ComboBox>
                     </Grid>
@@ -1279,6 +1280,7 @@
                         <ComboBoxItem loc:Loc.Key="settings.qualityLow" Tag="low" />
                         <ComboBoxItem loc:Loc.Key="settings.qualityMedium" Tag="medium" />
                         <ComboBoxItem loc:Loc.Key="settings.qualityHigh" Tag="high" />
+                        <ComboBoxItem loc:Loc.Key="settings.qualityUltra" Tag="ultra" />
                       </ComboBox>
                     </Grid>
 
@@ -1309,7 +1311,9 @@
                                 SelectedValuePath="Tag" SelectionChanged="RuntimeCombo_Changed">
                         <ComboBoxItem Content="30" Tag="30" />
                         <ComboBoxItem Content="60" Tag="60" />
+                        <ComboBoxItem Content="90" Tag="90" />
                         <ComboBoxItem Content="120" Tag="120" />
+                        <ComboBoxItem Content="144" Tag="144" />
                         <ComboBoxItem loc:Loc.Key="settings.fpsUnlimited" Tag="0" />
                       </ComboBox>
                     </Grid>

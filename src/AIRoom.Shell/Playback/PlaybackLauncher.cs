@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using AIRoom.Packaging;
+using AIRoom.Settings;
 using AIRoom.Shell.Data;
 using AIRoom.Shell.Localization;
 
@@ -65,6 +69,11 @@ namespace AIRoom.Shell.Playback
         private string _playerLogPath;
         private int _playerLogIndex;
         private int _playerRelaunches;
+        private RuntimeSettings _runtime;
+        private string _settingsPath;
+        private string _roomId;
+        private bool _reduceMotion;
+        private bool _playtest;
 
         internal PlaybackSession(Action<string> onFailed, Action onReady, Action onExit, StreamWriter hostLog)
         {
@@ -82,10 +91,20 @@ namespace AIRoom.Shell.Playback
 
         public void Start(string hostExecutable, string roomPath, string tokenPath, string statePath,
             string playerExecutable, string packageDirectory, string title, string playerLogPath,
-            string surface)
+            string surface, RuntimeSettings runtime, string settingsPath, string roomId,
+            bool reduceMotion, bool playtest)
         {
             if (hostExecutable == null) throw new ArgumentNullException(nameof(hostExecutable));
             if (playerExecutable == null) throw new ArgumentNullException(nameof(playerExecutable));
+
+            lock (_gate)
+            {
+                _runtime = runtime;
+                _settingsPath = settingsPath;
+                _roomId = roomId;
+                _reduceMotion = reduceMotion;
+                _playtest = playtest;
+            }
 
             var startInfo = new ProcessStartInfo
             {
@@ -207,6 +226,11 @@ namespace AIRoom.Shell.Playback
             string packageDirectory;
             string title;
             string tokenPath;
+            RuntimeSettings runtime;
+            string settingsPath;
+            string roomId;
+            bool reduceMotion;
+            bool playtest;
             lock (_gate)
             {
                 url = _hostUrl;
@@ -214,6 +238,11 @@ namespace AIRoom.Shell.Playback
                 packageDirectory = _packageDirectory;
                 title = _playerTitle;
                 tokenPath = _tokenPath;
+                runtime = _runtime;
+                settingsPath = _settingsPath;
+                roomId = _roomId;
+                reduceMotion = _reduceMotion;
+                playtest = _playtest;
             }
 
             var startInfo = new ProcessStartInfo
@@ -249,6 +278,39 @@ namespace AIRoom.Shell.Playback
             // so both windows switch together instead of the player following the OS on its own.
             startInfo.ArgumentList.Add("--language");
             startInfo.ArgumentList.Add(LocalizationManager.Instance.Language);
+            startInfo.ArgumentList.Add("--reduce-motion");
+            startInfo.ArgumentList.Add(reduceMotion ? "1" : "0");
+            if (playtest) startInfo.ArgumentList.Add("--playtest");
+
+            // Runtime settings (settings.md section 6) and the shared settings file, so the player's
+            // pause layer can read the room overrides and leave its own change set for the shell.
+            if (runtime != null)
+            {
+                startInfo.ArgumentList.Add("--display-mode");
+                startInfo.ArgumentList.Add(runtime.DisplayMode);
+                startInfo.ArgumentList.Add("--quality");
+                startInfo.ArgumentList.Add(runtime.Quality);
+                startInfo.ArgumentList.Add("--vsync");
+                startInfo.ArgumentList.Add(runtime.VSync ? "1" : "0");
+                startInfo.ArgumentList.Add("--fps-cap");
+                startInfo.ArgumentList.Add(runtime.FpsCap.ToString(CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add("--pause-on-focus-loss");
+                startInfo.ArgumentList.Add(runtime.PauseOnFocusLoss ? "1" : "0");
+                startInfo.ArgumentList.Add("--master-volume");
+                startInfo.ArgumentList.Add(runtime.MasterVolume.ToString("0.##", CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add("--muted");
+                startInfo.ArgumentList.Add(runtime.Muted ? "1" : "0");
+            }
+            if (!string.IsNullOrEmpty(settingsPath))
+            {
+                startInfo.ArgumentList.Add("--settings-file");
+                startInfo.ArgumentList.Add(settingsPath);
+            }
+            if (!string.IsNullOrEmpty(roomId))
+            {
+                startInfo.ArgumentList.Add("--room-id");
+                startInfo.ArgumentList.Add(roomId);
+            }
             if (!string.IsNullOrEmpty(playerLogPath))
             {
                 startInfo.ArgumentList.Add("-logFile");
@@ -388,16 +450,57 @@ namespace AIRoom.Shell.Playback
             Post(() => _onFailed(message));
         }
 
+        /// <summary>
+        /// Stops the playback Host through POST /shutdown so it saves the world and releases its lock,
+        /// then falls back to a hard kill if it does not exit. The token stays in its file; only the
+        /// in-memory request carries it, and nothing here is logged.
+        /// </summary>
         private void StopHost()
         {
             Process host;
-            lock (_gate) host = _host;
+            string url;
+            string tokenPath;
+            lock (_gate)
+            {
+                host = _host;
+                url = _hostUrl;
+                tokenPath = _tokenPath;
+            }
             try
             {
-                if (host != null && !host.HasExited) host.Kill(true);
+                if (host == null || host.HasExited) return;
+                RequestShutdown(url, tokenPath);
+                if (!host.WaitForExit(1500)) host.Kill(true);
             }
             catch (Exception)
             {
+                try { if (host != null && !host.HasExited) host.Kill(true); } catch (Exception) { }
+            }
+        }
+
+        private static void RequestShutdown(string url, string tokenPath)
+        {
+            if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(tokenPath)) return;
+            string token;
+            try
+            {
+                token = File.ReadAllText(tokenPath).Trim();
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            if (token.Length == 0) return;
+
+            using (var handler = new HttpClientHandler { UseProxy = false })
+            using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(1) })
+            using (var request = new HttpRequestMessage(HttpMethod.Post, url.TrimEnd('/') + "/shutdown"))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+                using (client.Send(request))
+                {
+                }
             }
         }
 
@@ -458,8 +561,8 @@ namespace AIRoom.Shell.Playback
     /// <summary>Resolves executables and starts a <see cref="PlaybackSession"/>.</summary>
     public static class PlaybackLauncher
     {
-        public static PlaybackSession Launch(LibraryItem item, AppPaths paths, Action<string> onFailed,
-            Action onReady, Action onExit)
+        public static PlaybackSession Launch(LibraryItem item, AppPaths paths, AppSettings settings,
+            Action<string> onFailed, Action onReady, Action onExit)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
             if (paths == null) throw new ArgumentNullException(nameof(paths));
@@ -470,7 +573,7 @@ namespace AIRoom.Shell.Playback
 
             string roomPath = ResolveRoomPath(item, packageDirectory);
             return StartSession(item.Title, packageDirectory, roomPath, SafeName(item.Id), paths,
-                null, onFailed, onReady, onExit);
+                null, settings, item.Id, false, onFailed, onReady, onExit);
         }
 
         /// <summary>
@@ -478,7 +581,8 @@ namespace AIRoom.Shell.Playback
         /// The room file must live inside that directory. No library record is required.
         /// </summary>
         public static PlaybackSession LaunchDirectory(string title, string packageDirectory, string roomPath,
-            AppPaths paths, Action<string> onFailed, Action onReady, Action onExit)
+            AppPaths paths, AppSettings settings, string roomId, Action<string> onFailed, Action onReady,
+            Action onExit)
         {
             if (paths == null) throw new ArgumentNullException(nameof(paths));
             if (string.IsNullOrEmpty(packageDirectory) || !Directory.Exists(packageDirectory))
@@ -494,11 +598,12 @@ namespace AIRoom.Shell.Playback
 
             string safeTitle = string.IsNullOrEmpty(title) ? "AIRoom" : title;
             return StartSession(safeTitle, packageRoot, roomFull, "playtest-" + SafeName(safeTitle),
-                paths, "window", onFailed, onReady, onExit);
+                paths, "window", settings, roomId, true, onFailed, onReady, onExit);
         }
 
         private static PlaybackSession StartSession(string title, string packageDirectory, string roomPath,
-            string stateName, AppPaths paths, string surface, Action<string> onFailed, Action onReady, Action onExit)
+            string stateName, AppPaths paths, string surface, AppSettings settings, string roomId,
+            bool playtest, Action<string> onFailed, Action onReady, Action onExit)
         {
             string host = FindHostExecutable();
             string player = FindPlayerExecutable();
@@ -527,7 +632,9 @@ namespace AIRoom.Shell.Playback
             try
             {
                 session.Start(host, roomPath, tokenPath, statePath, player, packageDirectory,
-                    title, playerLogPath, surface);
+                    title, playerLogPath, surface, settings == null ? new RuntimeSettings() : settings.Runtime,
+                    paths.SettingsPath, roomId,
+                    settings != null && settings.Common.ReduceMotion, playtest);
             }
             catch
             {

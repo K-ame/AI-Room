@@ -90,7 +90,7 @@ namespace AIRoom.Unity
             }
         }
 
-        private readonly string _displayMode;
+        private string _displayMode;
         private readonly int _windowWidth;
         private readonly int _windowHeight;
         private IntPtr _window;
@@ -139,6 +139,55 @@ namespace AIRoom.Unity
             if (string.Equals(value, "borderless", StringComparison.OrdinalIgnoreCase)) return "borderless";
             if (string.Equals(value, "fullscreen", StringComparison.OrdinalIgnoreCase)) return "fullscreen";
             return "windowed";
+        }
+
+        /// <summary>The startup display mode used by the window surface (settings.md section 6).</summary>
+        public string DisplayMode
+        {
+            get { return _displayMode; }
+        }
+
+        /// <summary>
+        /// Applies a display-mode change without restarting the player. The pet and wallpaper surfaces
+        /// have their own window rules; for them the value is stored and used the next time the window
+        /// surface is entered.
+        /// </summary>
+        public void SetDisplayMode(string mode)
+        {
+            string normalized = NormalizeDisplayMode(mode);
+            if (string.Equals(_displayMode, normalized, StringComparison.Ordinal)) return;
+            _displayMode = normalized;
+            if (!SupportsWindowShells || Kind != PlaybackSurfaceKind.Window) return;
+            EnsureWindow();
+            if (_window == IntPtr.Zero) return;
+
+#if UNITY_STANDALONE_WIN
+            SaveStyles();
+            ApplyBorderless(false);
+            SetTopmost(false);
+            Screen.fullScreenMode = ModeForDisplay(_displayMode);
+            if (_displayMode == "windowed")
+            {
+                int width = _windowRectSaved
+                    ? Mathf.Max(320, _windowSizeBeforePet.x)
+                    : (_windowWidth > 0 ? _windowWidth : DefaultWindowWidth);
+                int height = _windowRectSaved
+                    ? Mathf.Max(200, _windowSizeBeforePet.y)
+                    : (_windowHeight > 0 ? _windowHeight : DefaultWindowHeight);
+                Screen.SetResolution(width, height, FullScreenMode.Windowed);
+                ForceWindowSize(width, height);
+            }
+            else
+            {
+                // Setting only fullScreenMode keeps the current render buffer (for example the
+                // 1280x720 startup size) and lets the compositor upscale it to the display, which
+                // softens the whole room. Render at the display's native resolution instead.
+                Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight,
+                    ModeForDisplay(_displayMode));
+            }
+            SetForegroundWindow(_window);
+            Debug.Log("[AIRoom] display-mode=" + _displayMode);
+#endif
         }
 
         public static PlaybackSurfaceKind Parse(string value, string fallback)
@@ -287,6 +336,13 @@ namespace AIRoom.Unity
                     // Restoring the frame style can leave Screen.SetResolution a no-op inside the
                     // same frame, so size the window through Win32 as well (the engine follows WM_SIZE).
                     ForceWindowSize(width, height);
+                }
+                else
+                {
+                    // Borderless and exclusive fullscreen render at the display's native resolution;
+                    // fullScreenMode alone would keep a smaller buffer and upscale it.
+                    Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight,
+                        ModeForDisplay(_displayMode));
                 }
                 SetForegroundWindow(_window);
             }

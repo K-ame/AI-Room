@@ -17,6 +17,20 @@ namespace AIRoom.Unity
         public bool SurfaceInvalid;
         public string DisplayMode = "windowed";
         public bool DisplayModeInvalid;
+        /// <summary>Runtime settings (settings.md section 6) were passed by the shell.</summary>
+        public bool RuntimeProvided;
+        public string Quality;
+        public bool VSync;
+        public int FpsCap = 60;
+        public bool PauseOnFocusLoss = true;
+        public bool ReduceMotion;
+        /// <summary>Negative means "not passed"; the player then keeps its saved audio values.</summary>
+        public float MasterVolume = -1f;
+        public bool Muted;
+        /// <summary>The shared settings.json, read for room overrides and used to persist changes.</summary>
+        public string SettingsFile;
+        /// <summary>Room id keying the user's author-setting overrides (settings.md R-SET-4).</summary>
+        public string RoomId;
         public string CameraId;
         public string Title;
         /// <summary>UI language passed by the shell; empty follows the OS UI language.</summary>
@@ -24,12 +38,16 @@ namespace AIRoom.Unity
         public string CapturePath;
         public float CaptureDelay = 2f;
         public string AutoPauseAt;
+        /// <summary>Diagnostics: opens a pause-layer settings page at startup (common/runtime/room).</summary>
+        public string OpenSettings;
         /// <summary>Logs renderer/draw-call estimates and frame timing for performance acceptance.</summary>
         public bool Stats;
         /// <summary>Starts with the monitor wall for diagnostics; normal launches keep the saved state.</summary>
         public bool Wall;
         public int Width;
         public int Height;
+        /// <summary>The desktop shell launched this player for an editor playtest.</summary>
+        public bool Playtest;
         /// <summary>The desktop shell owns the session and relaunches the player when its window dies.</summary>
         public bool Supervised;
         /// <summary>How many times this player already restarted itself without a supervisor.</summary>
@@ -58,17 +76,36 @@ namespace AIRoom.Unity
                     case "host": options.HostUrl = TrimSlash(Value(args, ref i, inline)); break;
                     case "token-file": options.TokenFile = Value(args, ref i, inline); break;
                     case "surface": options.Surface = Value(args, ref i, inline) ?? "window"; break;
-                    case "display-mode": options.DisplayMode = Value(args, ref i, inline) ?? "windowed"; break;
+                    case "display-mode": options.DisplayMode = Value(args, ref i, inline) ?? "windowed"; options.RuntimeProvided = true; break;
+                    case "quality": options.Quality = Value(args, ref i, inline); options.RuntimeProvided = true; break;
+                    case "vsync": options.VSync = ParseBool(Value(args, ref i, inline), false); options.RuntimeProvided = true; break;
+                    case "fps-cap": options.FpsCap = ParseInt(Value(args, ref i, inline)); options.RuntimeProvided = true; break;
+                    case "pause-on-focus-loss":
+                        options.PauseOnFocusLoss = ParseBool(Value(args, ref i, inline), true);
+                        options.RuntimeProvided = true;
+                        break;
+                    case "reduce-motion":
+                        options.ReduceMotion = ParseBool(Value(args, ref i, inline), false);
+                        break;
+                    case "master-volume":
+                        options.MasterVolume = ParseFloat(Value(args, ref i, inline), -1f);
+                        options.RuntimeProvided = true;
+                        break;
+                    case "muted": options.Muted = ParseBool(Value(args, ref i, inline), false); options.RuntimeProvided = true; break;
+                    case "settings-file": options.SettingsFile = Value(args, ref i, inline); break;
+                    case "room-id": options.RoomId = Value(args, ref i, inline); break;
                     case "camera": options.CameraId = Value(args, ref i, inline); break;
                     case "title": options.Title = Value(args, ref i, inline); break;
                     case "language": options.Language = Value(args, ref i, inline); break;
                     case "capture": options.CapturePath = Value(args, ref i, inline); break;
                     case "capture-delay": options.CaptureDelay = ParseFloat(Value(args, ref i, inline), 2f); break;
                     case "auto-pause": options.AutoPauseAt = Value(args, ref i, inline); break;
+                    case "open-settings": options.OpenSettings = Value(args, ref i, inline); break;
                     case "stats": options.Stats = true; break;
                     case "wall": options.Wall = true; break;
                     case "width": options.Width = ParseInt(Value(args, ref i, inline)); break;
                     case "height": options.Height = ParseInt(Value(args, ref i, inline)); break;
+                    case "playtest": options.Playtest = true; break;
                     case "supervised": options.Supervised = true; break;
                     case "relaunch-count": options.RelaunchCount = ParseInt(Value(args, ref i, inline)); break;
                 }
@@ -115,6 +152,14 @@ namespace AIRoom.Unity
         {
             float parsed;
             return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) ? parsed : fallback;
+        }
+
+        private static bool ParseBool(string value, bool fallback)
+        {
+            if (string.IsNullOrEmpty(value)) return fallback;
+            if (value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) return true;
+            if (value == "0" || string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) return false;
+            return fallback;
         }
 
         private static int ParseInt(string value)

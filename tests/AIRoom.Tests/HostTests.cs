@@ -333,6 +333,33 @@ namespace AIRoom.Tests
             }
         }
 
+        [Spec("H-API-05", "POST /shutdown asks the process to stop gracefully (host-api 3)")]
+        public async Task ShutdownEndpoint()
+        {
+            using (var h = HostHarness.Start())
+            {
+                bool asked = false;
+                using (var signal = new System.Threading.ManualResetEventSlim(false))
+                {
+                    h.Host.ShutdownRequested += () => { asked = true; signal.Set(); };
+
+                    var anonymous = await h.Send(HttpMethod.Post, "/shutdown", "{}", token: null);
+                    Assert.Equal(401, anonymous.Status);
+                    Assert.False(signal.Wait(200), "an unauthenticated call never reaches the handler");
+
+                    var get = await h.Send(HttpMethod.Get, "/shutdown");
+                    Assert.Equal(405, get.Status);
+                    Assert.Contains(get.Body, "\"code\":\"method_not_allowed\"");
+
+                    var post = await h.Post("/shutdown");
+                    Assert.Equal(200, post.Status);
+                    Assert.Contains(post.Body, "\"ok\":true");
+                    Assert.True(signal.Wait(2000), "the handler runs on the HTTP worker");
+                    Assert.True(asked);
+                }
+            }
+        }
+
         [Spec("H-BYST-01", "bystander mode hides the observer and camera (host-api 1)")]
         public async Task Bystander()
         {
