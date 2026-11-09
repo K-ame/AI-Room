@@ -828,21 +828,39 @@ namespace AIRoom.Shell
 
         private void ImportPackage(string path)
         {
+            InstallPackage(path, false);
+        }
+
+        private void InstallPackage(string path, bool replace)
+        {
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                LibraryEntry entry = _library.Install(path);
+                LibraryEntry entry = _library.Install(path, replace);
                 ReloadLibrary(false);
                 LibraryItem item = _libraryItems.FirstOrDefault(candidate => string.Equals(candidate.Id, entry.Id, StringComparison.Ordinal));
                 if (item != null) SelectLibraryItem(item, true);
-                ShowToast(TF("toast.imported", ("title", item == null ? entry.Title : item.Title)));
+                ShowToast(TF(replace ? "toast.replaced" : "toast.imported", ("title", item == null ? entry.Title : item.Title)));
+            }
+            catch (PackageException ex) when (!replace && string.Equals(ex.Code, "already_installed", StringComparison.Ordinal))
+            {
+                // editor-ui.md section 3.12: the same id + version is never overwritten silently.
+                ShowDialogInternal(
+                    T("dialog.importDuplicateTitle"),
+                    T("dialog.importDuplicateBody"),
+                    T("dialog.replace"),
+                    () => InstallPackage(path, true),
+                    T("dialog.cancel"),
+                    null);
             }
             catch (PackageException ex)
             {
+                ShellLog.Error("Could not import package", ex);
                 string details = ex.Issues == null || ex.Issues.Count == 0
                     ? null
-                    : string.Join(Environment.NewLine, ex.Issues.Select(issue => issue.ToString()));
-                ShowMessage(T("dialog.importFailed"), ex.Message, details);
+                    : string.Join(Environment.NewLine, ex.Issues.Select(IssueText.Package));
+                ShowMessage(T("dialog.importFailed"),
+                    details == null ? ex.Message : T("dialog.importInvalidBody"), details);
             }
             catch (Exception ex)
             {
@@ -884,6 +902,12 @@ namespace AIRoom.Shell
         {
             var item = _selectedItem as LibraryItem;
             if (item == null) return;
+            // editor-ui.md section 3.12: the installed files are in use while the player runs.
+            if (_playback != null)
+            {
+                ShowToast(T("toast.uninstallWhilePlaying"));
+                return;
+            }
             ShowDialogInternal(
                 TF("dialog.uninstallTitle", ("title", item.Title)),
                 T("dialog.uninstallBody"),
@@ -2028,8 +2052,34 @@ namespace AIRoom.Shell
             DialogSecondary.Visibility = string.IsNullOrEmpty(secondaryText) ? Visibility.Collapsed : Visibility.Visible;
             DialogDetails.Text = details ?? string.Empty;
             DialogDetailsScroll.Visibility = string.IsNullOrEmpty(details) ? Visibility.Collapsed : Visibility.Visible;
+            DialogCopyDetails.Visibility = string.IsNullOrEmpty(details) ? Visibility.Collapsed : Visibility.Visible;
             _dialogPrimaryAction = primary;
             DialogOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void DialogCopyDetails_Click(object sender, RoutedEventArgs e)
+        {
+            string text = DialogDetails.Text ?? string.Empty;
+            if (text.Length == 0) return;
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    ShowToast(T("toast.copiedDetails"));
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    // The clipboard is a shared OS resource; another app can hold it for a moment.
+                    if (attempt >= 2)
+                    {
+                        ShellLog.Error("Could not copy dialog details", ex);
+                        return;
+                    }
+                    System.Threading.Thread.Sleep(40);
+                }
+            }
         }
 
         private void DialogPrimary_Click(object sender, RoutedEventArgs e)

@@ -5334,8 +5334,7 @@ namespace AIRoom.Shell.Editor
                 {
                     var settingsText = new StringBuilder(EditorText.T("editor.settingsInvalidExport"));
                     foreach (var issue in settingsValidation.Errors.Take(8))
-                        settingsText.AppendLine().Append(EditorText.F("data.settingsIssueLine",
-                            ("code", issue.Code), ("message", issue.Message)));
+                        settingsText.AppendLine().Append(IssueText.Settings(issue));
                     ShowMessage(EditorText.T("editor.dialog.exportFailed"), settingsText.ToString());
                     AppendConsole("error", EditorText.T("editor.settingsInvalidExport"));
                     return;
@@ -5373,11 +5372,17 @@ namespace AIRoom.Shell.Editor
             }
             catch (PackageBuildException ex)
             {
-                var text = new StringBuilder(ex.Message);
-                if (ex.Issues != null)
+                var text = new StringBuilder();
+                if (ex.Issues != null && ex.Issues.Count > 0)
+                {
+                    text.Append(EditorText.T("editor.exportInvalidBody"));
                     foreach (var issue in ex.Issues.Take(8))
-                        text.AppendLine().Append(EditorText.F("data.settingsIssueLine",
-                            ("code", issue.Code), ("message", issue.Message)));
+                        text.AppendLine().Append(IssueText.Package(issue));
+                }
+                else
+                {
+                    text.Append(ex.Message);
+                }
                 ShellLog.Error("Package export failed", ex);
                 ShowMessage(EditorText.T("editor.dialog.exportFailed"), text.ToString());
                 AppendConsole("error", EditorText.F("editor.console.exportFailed", ("message", ex.Message)));

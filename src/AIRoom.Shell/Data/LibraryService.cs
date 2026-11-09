@@ -60,10 +60,10 @@ namespace AIRoom.Shell.Data
                 .ToList();
         }
 
-        public LibraryEntry Install(string packagePath)
+        public LibraryEntry Install(string packagePath, bool replace = false)
         {
             ValidateAuthorSettings(packagePath);
-            return _library.Install(packagePath);
+            return _library.Install(packagePath, replace);
         }
 
         /// <summary>
@@ -92,8 +92,7 @@ namespace AIRoom.Shell.Data
 
                     var message = new StringBuilder(LocalizationManager.Instance.Get("data.settingsInvalidImport"));
                     foreach (var issue in validation.Errors.Take(8))
-                        message.AppendLine().Append(LocalizationManager.Instance.Format("data.settingsIssueLine",
-                            ("code", issue.Code), ("message", issue.Message)));
+                        message.AppendLine().Append(IssueText.Settings(issue));
                     throw new PackageException("settings_invalid", message.ToString());
                 }
             }
