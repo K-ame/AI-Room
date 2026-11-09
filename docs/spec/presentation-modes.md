@@ -25,7 +25,7 @@
 
 ## 3. 窗口面 `window`
 
-- 使用现有运行时设置：`display_mode`、`quality`、`vsync`、`fps_cap`、`pause_on_focus_loss`、`master_volume`、`muted`。
+- 使用现有运行时设置：`display_mode`、`quality` 及其高级图形项（`render_scale`、`msaa`、`post_aa`、`texture_quality`、`anisotropic_filtering`、`shadows`）、`vsync`、`fps_cap`、`pause_on_focus_loss`、`master_volume`、`muted`。
 - `windowed` 使用普通可缩放窗口；`borderless` 与 `fullscreen` 使用所选显示器，隐藏标题栏与窗口边框。全屏不改变世界状态。
 - 提供 Esc 暂停层、机位切换、设置与返回入口；编辑器试玩使用同一个面。
 - 监控墙最多 9 路同屏：`V` 或暂停层的“监控墙”在单画面与监控墙之间切换；点击任一格把该机位设为活动机位并返回单画面。

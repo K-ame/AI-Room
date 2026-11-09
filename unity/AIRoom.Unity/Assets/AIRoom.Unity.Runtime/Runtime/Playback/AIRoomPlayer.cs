@@ -90,6 +90,7 @@ namespace AIRoom.Unity
 
         // Runtime settings (settings.md section 6) and the player's own change set.
         private string _displayMode = "windowed";
+        private PlaybackGraphics _graphics;
         private string _quality = "high";
         private bool _vsync;
         private int _fpsCap = 60;
@@ -135,7 +136,8 @@ namespace AIRoom.Unity
 
             // Runtime settings are applied before the scene loads so quality drives the first frame.
             _displayMode = _options.DisplayMode;
-            _quality = NormalizeQuality(_options.Quality);
+            _graphics = PlaybackGraphics.FromOptions(_options);
+            _quality = _graphics.Quality;
             _vsync = _options.VSync;
             _fpsCap = _options.FpsCap;
             _pauseOnFocusLoss = _options.PauseOnFocusLoss;
@@ -146,7 +148,7 @@ namespace AIRoom.Unity
             _muted = _options.RuntimeProvided
                 ? _options.Muted
                 : PlayerPrefs.GetInt(MutedPrefKey, 0) != 0;
-            ApplyQuality(_quality);
+            _graphics.ApplyAll();
 
             if (string.IsNullOrEmpty(_options.PackageDirectory))
             {
@@ -254,6 +256,9 @@ namespace AIRoom.Unity
             Color background = BackgroundColor(_package.Scene);
             _cameras = new RoomCameraRig();
             _cameras.Build(_package.Room, _scene, background, _root);
+            // Cameras and author lights exist now; re-apply so post AA and shadow off/on land.
+            _graphics.Bind(_cameras, _scene);
+            _graphics.ApplyAll();
             _wall = new MonitorWall(_cameras);
             _wallWanted = _options.Wall || PlayerPrefs.GetInt(WallPrefKey, 0) != 0;
             _cameraDirector = new RuntimeCameraDirector(_package.Room, ActivateDirectedCamera);
@@ -642,6 +647,15 @@ namespace AIRoom.Unity
         {
             if (!_ready || _loading || _failed) return;
 
+            // A diagnostic capture must not depend on desktop focus: keep presenting until the
+            // screenshot is taken, then the normal covered-window rule takes over again.
+            bool capturePending = _options != null && !string.IsNullOrEmpty(_options.CapturePath)
+                                  && !_captureStarted;
+            if (capturePending)
+            {
+                SetRenderStopped(false);
+                return;
+            }
             if (!_surfaceVisible)
             {
                 SetRenderStopped(true);
@@ -893,6 +907,12 @@ namespace AIRoom.Unity
                 IncludeRuntime = _pendingRuntime,
                 DisplayMode = _displayMode,
                 Quality = _quality,
+                RenderScale = _graphics.RenderScale,
+                Msaa = _graphics.Msaa,
+                PostAa = _graphics.PostAa,
+                TextureQuality = _graphics.TextureQuality,
+                AnisotropicFiltering = _graphics.AnisotropicFiltering,
+                Shadows = _graphics.Shadows,
                 VSync = _vsync,
                 FpsCap = _fpsCap,
                 PauseOnFocusLoss = _pauseOnFocusLoss,
@@ -995,10 +1015,75 @@ namespace AIRoom.Unity
 
         public void SetQuality(string quality)
         {
-            string normalized = NormalizeQuality(quality);
-            if (string.Equals(_quality, normalized, StringComparison.Ordinal)) return;
-            _quality = normalized;
-            ApplyQuality(normalized);
+            if (!_graphics.SetPreset(quality)) return;
+            _quality = _graphics.Quality;
+            MarkRuntimeChanged();
+        }
+
+        public int RenderScale
+        {
+            get { return _graphics.RenderScale; }
+        }
+
+        public void SetRenderScale(int value)
+        {
+            if (_graphics.SetRenderScale(value)) AdvancedGraphicsChanged();
+        }
+
+        public int Msaa
+        {
+            get { return _graphics.Msaa; }
+        }
+
+        public void SetMsaa(int value)
+        {
+            if (_graphics.SetMsaa(value)) AdvancedGraphicsChanged();
+        }
+
+        public string PostAa
+        {
+            get { return _graphics.PostAa; }
+        }
+
+        public void SetPostAa(string value)
+        {
+            if (_graphics.SetPostAa(value)) AdvancedGraphicsChanged();
+        }
+
+        public string TextureQuality
+        {
+            get { return _graphics.TextureQuality; }
+        }
+
+        public void SetTextureQuality(string value)
+        {
+            if (_graphics.SetTextureQuality(value)) AdvancedGraphicsChanged();
+        }
+
+        public int AnisotropicFiltering
+        {
+            get { return _graphics.AnisotropicFiltering; }
+        }
+
+        public void SetAnisotropicFiltering(int value)
+        {
+            if (_graphics.SetAnisotropicFiltering(value)) AdvancedGraphicsChanged();
+        }
+
+        public string Shadows
+        {
+            get { return _graphics.Shadows; }
+        }
+
+        public void SetShadows(string value)
+        {
+            if (_graphics.SetShadows(value)) AdvancedGraphicsChanged();
+        }
+
+        /// <summary>Any advanced change detaches quality from the presets and applies immediately.</summary>
+        private void AdvancedGraphicsChanged()
+        {
+            _quality = _graphics.Quality;
             MarkRuntimeChanged();
         }
 
@@ -1072,39 +1157,6 @@ namespace AIRoom.Unity
         public AuthorSettingsRuntime RoomSettings
         {
             get { return _roomSettings; }
-        }
-
-        private static string NormalizeQuality(string quality)
-        {
-            if (string.Equals(quality, "low", StringComparison.OrdinalIgnoreCase)) return "low";
-            if (string.Equals(quality, "medium", StringComparison.OrdinalIgnoreCase)) return "medium";
-            if (string.Equals(quality, "ultra", StringComparison.OrdinalIgnoreCase)) return "ultra";
-            return "high";
-        }
-
-        /// <summary>Maps the four settings values onto Unity's project quality levels.</summary>
-        private static void ApplyQuality(string quality)
-        {
-            string[] names = QualitySettings.names;
-            if (names == null || names.Length == 0) return;
-            string wanted = quality == "low" ? "Low" : quality == "medium" ? "Medium" :
-                quality == "ultra" ? "Ultra" : "High";
-            for (int i = 0; i < names.Length; i++)
-            {
-                if (!string.Equals(names[i], wanted, StringComparison.OrdinalIgnoreCase)) continue;
-                QualitySettings.SetQualityLevel(i, true);
-                return;
-            }
-            if (quality == "ultra")
-            {
-                for (int i = 0; i < names.Length; i++)
-                {
-                    if (!string.Equals(names[i], "Very High", StringComparison.OrdinalIgnoreCase)) continue;
-                    QualitySettings.SetQualityLevel(i, true);
-                    return;
-                }
-            }
-            QualitySettings.SetQualityLevel(names.Length - 1, true);
         }
 
         /// <summary>

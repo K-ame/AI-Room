@@ -22,6 +22,7 @@ namespace AIRoom.Unity
         private int _active = -1;
         private int _primary;
         private bool _wall;
+        private AntialiasingMode _antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
         public int Count
         {
@@ -123,7 +124,7 @@ namespace AIRoom.Unity
             return Activate(_primary);
         }
 
-        private static Camera CreateCamera(CameraDef definition, SceneBuildResult scene, Color background, Transform parent)
+        private Camera CreateCamera(CameraDef definition, SceneBuildResult scene, Color background, Transform parent)
         {
             var go = new GameObject(string.IsNullOrEmpty(definition.Id) ? "Camera" : definition.Id);
             go.transform.SetParent(parent, false);
@@ -163,9 +164,22 @@ namespace AIRoom.Unity
             var data = go.GetComponent<UniversalAdditionalCameraData>();
             if (data == null) data = go.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
-            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.antialiasing = _antialiasing;
             data.antialiasingQuality = AntialiasingQuality.Medium;
             return camera;
+        }
+
+        /// <summary>Switches every camera's post anti-aliasing (settings.md runtime.post_aa).</summary>
+        public void SetAntialiasing(AntialiasingMode mode)
+        {
+            _antialiasing = mode;
+            for (int i = 0; i < _cameras.Count; i++)
+            {
+                Camera camera = _cameras[i];
+                if (camera == null) continue;
+                var data = camera.GetComponent<UniversalAdditionalCameraData>();
+                if (data != null) data.antialiasing = mode;
+            }
         }
 
         public bool Activate(int index)

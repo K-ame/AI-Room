@@ -20,6 +20,14 @@ namespace AIRoom.Unity
         /// <summary>Runtime settings (settings.md section 6) were passed by the shell.</summary>
         public bool RuntimeProvided;
         public string Quality;
+        // Advanced graphics values (settings.md section 6.1). Negative or null means "not passed";
+        // the player then uses the quality preset's value.
+        public int RenderScale = -1;
+        public int Msaa = -1;
+        public string PostAa;
+        public string TextureQuality;
+        public int AnisotropicFiltering = -1;
+        public string Shadows;
         public bool VSync;
         public int FpsCap = 60;
         public bool PauseOnFocusLoss = true;
@@ -78,6 +86,30 @@ namespace AIRoom.Unity
                     case "surface": options.Surface = Value(args, ref i, inline) ?? "window"; break;
                     case "display-mode": options.DisplayMode = Value(args, ref i, inline) ?? "windowed"; options.RuntimeProvided = true; break;
                     case "quality": options.Quality = Value(args, ref i, inline); options.RuntimeProvided = true; break;
+                    case "render-scale":
+                        options.RenderScale = ParseInt(Value(args, ref i, inline));
+                        options.RuntimeProvided = true;
+                        break;
+                    case "msaa":
+                        options.Msaa = ParseInt(Value(args, ref i, inline));
+                        options.RuntimeProvided = true;
+                        break;
+                    case "post-aa":
+                        options.PostAa = Value(args, ref i, inline);
+                        options.RuntimeProvided = true;
+                        break;
+                    case "texture-quality":
+                        options.TextureQuality = Value(args, ref i, inline);
+                        options.RuntimeProvided = true;
+                        break;
+                    case "aniso":
+                        options.AnisotropicFiltering = ParseInt(Value(args, ref i, inline));
+                        options.RuntimeProvided = true;
+                        break;
+                    case "shadows":
+                        options.Shadows = Value(args, ref i, inline);
+                        options.RuntimeProvided = true;
+                        break;
                     case "vsync": options.VSync = ParseBool(Value(args, ref i, inline), false); options.RuntimeProvided = true; break;
                     case "fps-cap": options.FpsCap = ParseInt(Value(args, ref i, inline)); options.RuntimeProvided = true; break;
                     case "pause-on-focus-loss":

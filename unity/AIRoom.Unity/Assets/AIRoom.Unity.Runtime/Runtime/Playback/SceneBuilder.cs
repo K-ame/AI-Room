@@ -15,6 +15,8 @@ namespace AIRoom.Unity
         public Transform Root;
         public readonly Dictionary<string, Transform> Instances = new Dictionary<string, Transform>(StringComparer.Ordinal);
         public readonly Dictionary<string, Vector3> Pivots = new Dictionary<string, Vector3>(StringComparer.Ordinal);
+        /// <summary>Lights the author marked as shadow casters; runtime graphics can switch them off.</summary>
+        public readonly List<Light> ShadowCastingLights = new List<Light>();
         public readonly List<string> Warnings = new List<string>();
         public int ImportedAssets;
         public int Proxies;
@@ -407,6 +409,7 @@ namespace AIRoom.Unity
                 light.color = ColorUtil.ToLinear(ColorUtil.Parse(definition.ColorSrgb, Rgb(255, 224, 168)));
                 light.intensity = definition.Intensity.HasValue ? definition.Intensity.Value : 1f;
                 light.shadows = definition.Shadows ? LightShadows.Soft : LightShadows.None;
+                if (definition.Shadows) result.ShadowCastingLights.Add(light);
                 go.transform.localPosition = ToVector(definition.Pos, 0f);
                 if (definition.RotEulerDeg != null)
                     go.transform.localRotation = RotationFromEuler(definition.RotEulerDeg);

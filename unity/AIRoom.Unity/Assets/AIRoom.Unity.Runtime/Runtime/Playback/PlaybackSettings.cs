@@ -24,6 +24,24 @@ namespace AIRoom.Unity
         string Quality { get; }
         void SetQuality(string quality);
 
+        int RenderScale { get; }
+        void SetRenderScale(int value);
+
+        int Msaa { get; }
+        void SetMsaa(int value);
+
+        string PostAa { get; }
+        void SetPostAa(string value);
+
+        string TextureQuality { get; }
+        void SetTextureQuality(string value);
+
+        int AnisotropicFiltering { get; }
+        void SetAnisotropicFiltering(int value);
+
+        string Shadows { get; }
+        void SetShadows(string value);
+
         bool VSync { get; }
         void SetVSync(bool value);
 
@@ -53,6 +71,12 @@ namespace AIRoom.Unity
         public bool IncludeRuntime;
         public string DisplayMode;
         public string Quality;
+        public int RenderScale;
+        public int Msaa;
+        public string PostAa;
+        public string TextureQuality;
+        public int AnisotropicFiltering;
+        public string Shadows;
         public bool VSync;
         public int FpsCap;
         public bool PauseOnFocusLoss;
@@ -104,6 +128,12 @@ namespace AIRoom.Unity
                     var runtime = new Dictionary<string, object>();
                     runtime["display_mode"] = snapshot.DisplayMode;
                     runtime["quality"] = snapshot.Quality;
+                    runtime["render_scale"] = snapshot.RenderScale;
+                    runtime["msaa"] = snapshot.Msaa;
+                    runtime["post_aa"] = snapshot.PostAa;
+                    runtime["texture_quality"] = snapshot.TextureQuality;
+                    runtime["anisotropic_filtering"] = snapshot.AnisotropicFiltering;
+                    runtime["shadows"] = snapshot.Shadows;
                     runtime["vsync"] = snapshot.VSync;
                     runtime["fps_cap"] = snapshot.FpsCap;
                     runtime["pause_on_focus_loss"] = snapshot.PauseOnFocusLoss;

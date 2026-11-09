@@ -10,7 +10,7 @@ using AIRoom.Settings;
 namespace AIRoom.Tests
 {
     /// <summary>
-    /// Executable form of docs/spec/settings.md (ST-01..ST-09). The
+    /// Executable form of docs/spec/settings.md (ST-01..ST-10). The
     /// settings engine is pure logic: no WPF, no Host, no file watcher.
     /// </summary>
     public sealed class SettingsTests
@@ -570,13 +570,16 @@ namespace AIRoom.Tests
                  ""master_volume"": 9, ""muted"": false }
 }");
                 var invalid = PendingSettingsStore.Load(pendingPath);
-                Assert.True(PendingSettingsStore.Apply(settings, invalid));
-                Assert.Null(settings.Common.Language, "an unsupported language is ignored");
-                Assert.Equal("windowed", settings.Runtime.DisplayMode);
-                Assert.Equal("high", settings.Runtime.Quality);
-                Assert.Equal(60, settings.Runtime.FpsCap);
-                Assert.Near(1.0, settings.Runtime.MasterVolume, 1e-9);
-                Assert.False(settings.Runtime.Muted);
+                // Apply against fresh settings so the preset expansion from the earlier change set
+                // does not decide the advanced values here.
+                var invalidSettings = new AppSettings();
+                Assert.True(PendingSettingsStore.Apply(invalidSettings, invalid));
+                Assert.Null(invalidSettings.Common.Language, "an unsupported language is ignored");
+                Assert.Equal("windowed", invalidSettings.Runtime.DisplayMode);
+                Assert.Equal("high", invalidSettings.Runtime.Quality);
+                Assert.Equal(60, invalidSettings.Runtime.FpsCap);
+                Assert.Near(1.0, invalidSettings.Runtime.MasterVolume, 1e-9);
+                Assert.False(invalidSettings.Runtime.Muted);
 
                 // A file from a future or foreign schema is ignored as a whole.
                 File.WriteAllText(pendingPath, @"{
@@ -587,6 +590,134 @@ namespace AIRoom.Tests
 
                 PendingSettingsStore.Delete(pendingPath);
                 Assert.False(File.Exists(pendingPath));
+                PendingSettingsStore.Delete(pendingPath);
+            }
+            finally
+            {
+                Temp.Delete(dir);
+            }
+        }
+
+        // ---------------------------------------------------------------- ST-10 advanced graphics
+
+        [Spec("ST-10", "graphics presets fill advanced values, normalize and round-trip through the change set")]
+        public void GraphicsPresetsAndValues()
+        {
+            var runtime = new RuntimeSettings();
+            Assert.Equal("high", runtime.Quality);
+            Assert.Equal(100, runtime.RenderScale);
+            Assert.Equal(4, runtime.Msaa);
+            Assert.Equal("smaa", runtime.PostAa);
+            Assert.Equal("full", runtime.TextureQuality);
+            Assert.Equal(4, runtime.AnisotropicFiltering);
+            Assert.Equal("medium", runtime.Shadows);
+
+            GraphicsPresets.Apply(runtime, "low");
+            Assert.Equal(75, runtime.RenderScale);
+            Assert.Equal(0, runtime.Msaa);
+            Assert.Equal("off", runtime.PostAa);
+            Assert.Equal("quarter", runtime.TextureQuality);
+            Assert.Equal(1, runtime.AnisotropicFiltering);
+            Assert.Equal("off", runtime.Shadows);
+
+            GraphicsPresets.Apply(runtime, "medium");
+            Assert.Equal(100, runtime.RenderScale);
+            Assert.Equal(2, runtime.Msaa);
+            Assert.Equal("fxaa", runtime.PostAa);
+            Assert.Equal("half", runtime.TextureQuality);
+            Assert.Equal(2, runtime.AnisotropicFiltering);
+            Assert.Equal("low", runtime.Shadows);
+
+            GraphicsPresets.Apply(runtime, "ultra");
+            Assert.Equal(8, runtime.Msaa);
+            Assert.Equal(16, runtime.AnisotropicFiltering);
+            Assert.Equal("high", runtime.Shadows);
+
+            // Custom is not a preset: applying it never rewrites the values the user chose.
+            GraphicsPresets.Apply(runtime, "custom");
+            Assert.Equal(8, runtime.Msaa);
+            Assert.True(GraphicsPresets.IsPreset("high"));
+            Assert.False(GraphicsPresets.IsPreset("custom"));
+
+            runtime.Quality = "custom";
+            runtime.Normalize();
+            Assert.Equal("custom", runtime.Quality);
+            runtime.RenderScale = 60;
+            runtime.Msaa = 3;
+            runtime.PostAa = "taa";
+            runtime.TextureQuality = "eighth";
+            runtime.AnisotropicFiltering = 32;
+            runtime.Shadows = "cinema";
+            runtime.Normalize();
+            Assert.Equal(100, runtime.RenderScale);
+            Assert.Equal(4, runtime.Msaa);
+            Assert.Equal("smaa", runtime.PostAa);
+            Assert.Equal("full", runtime.TextureQuality);
+            Assert.Equal(4, runtime.AnisotropicFiltering);
+            Assert.Equal("medium", runtime.Shadows);
+
+            // A preset label with mismatched advanced values normalizes to Custom, so the stored
+            // quality always describes what actually renders.
+            var mismatched = new RuntimeSettings { Quality = "low" };
+            mismatched.Normalize();
+            Assert.Equal("custom", mismatched.Quality);
+            var matching = new RuntimeSettings();
+            matching.Normalize();
+            Assert.Equal("high", matching.Quality);
+
+            string dir = Temp.Dir();
+            try
+            {
+                string path = Path.Combine(dir, "settings.json");
+                var settings = new AppSettings();
+                GraphicsPresets.Apply(settings.Runtime, "ultra");
+                settings.Runtime.Quality = "custom";
+                Assert.True(AppSettingsStore.Save(path, settings).Success);
+
+                var loaded = AppSettingsStore.Load(path);
+                Assert.Equal("custom", loaded.Settings.Runtime.Quality);
+                Assert.Equal(100, loaded.Settings.Runtime.RenderScale);
+                Assert.Equal(8, loaded.Settings.Runtime.Msaa);
+                Assert.Equal("smaa", loaded.Settings.Runtime.PostAa);
+                Assert.Equal("full", loaded.Settings.Runtime.TextureQuality);
+                Assert.Equal(16, loaded.Settings.Runtime.AnisotropicFiltering);
+                Assert.Equal("high", loaded.Settings.Runtime.Shadows);
+
+                string pendingPath = PendingSettingsStore.PathFor(path);
+                Directory.CreateDirectory(Path.Combine(dir, "state"));
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/0.1"",
+  ""runtime"": { ""quality"": ""custom"", ""render_scale"": 50, ""msaa"": 2, ""post_aa"": ""fxaa"",
+                 ""texture_quality"": ""quarter"", ""anisotropic_filtering"": 8,
+                 ""shadows"": ""low"" }
+}");
+                var pending = PendingSettingsStore.Load(pendingPath);
+                Assert.True(PendingSettingsStore.Apply(loaded.Settings, pending));
+                Assert.Equal("custom", loaded.Settings.Runtime.Quality);
+                Assert.Equal(50, loaded.Settings.Runtime.RenderScale);
+                Assert.Equal(2, loaded.Settings.Runtime.Msaa);
+                Assert.Equal("fxaa", loaded.Settings.Runtime.PostAa);
+                Assert.Equal("quarter", loaded.Settings.Runtime.TextureQuality);
+                Assert.Equal(8, loaded.Settings.Runtime.AnisotropicFiltering);
+                Assert.Equal("low", loaded.Settings.Runtime.Shadows);
+
+                // Unsupported values fall back to the built-in defaults (R-SET-3).
+                File.WriteAllText(pendingPath, @"{
+  ""schema"": ""airoom.pending-settings/0.1"",
+  ""runtime"": { ""quality"": ""insane"", ""render_scale"": 60, ""msaa"": 3, ""post_aa"": ""taa"",
+                 ""texture_quality"": ""eighth"", ""anisotropic_filtering"": 32,
+                 ""shadows"": ""cinema"" }
+}");
+                var invalid = PendingSettingsStore.Load(pendingPath);
+                Assert.True(PendingSettingsStore.Apply(loaded.Settings, invalid));
+                Assert.Equal("high", loaded.Settings.Runtime.Quality);
+                Assert.Equal(100, loaded.Settings.Runtime.RenderScale);
+                Assert.Equal(4, loaded.Settings.Runtime.Msaa);
+                Assert.Equal("smaa", loaded.Settings.Runtime.PostAa);
+                Assert.Equal("full", loaded.Settings.Runtime.TextureQuality);
+                Assert.Equal(4, loaded.Settings.Runtime.AnisotropicFiltering);
+                Assert.Equal("medium", loaded.Settings.Runtime.Shadows);
+
                 PendingSettingsStore.Delete(pendingPath);
             }
             finally

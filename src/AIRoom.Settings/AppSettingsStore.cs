@@ -43,7 +43,9 @@ namespace AIRoom.Settings
         private static readonly string[] KnownRuntime =
         {
             "display_mode", "quality", "vsync", "fps_cap", "pause_on_focus_loss",
-            "master_volume", "muted", "show_fps"
+            "master_volume", "muted", "show_fps",
+            "render_scale", "msaa", "post_aa", "texture_quality",
+            "anisotropic_filtering", "shadows"
         };
 
         public static string BackupPath(string path)
@@ -238,7 +240,8 @@ namespace AIRoom.Settings
                 new[] { "windowed", "borderless", "fullscreen" }, "windowed", "runtime.display_mode", issues)
                 ?? "windowed";
             runtime.Quality = ReadEnum(section, "quality",
-                new[] { "low", "medium", "high", "ultra" }, "high", "runtime.quality", issues) ?? "high";
+                new[] { "low", "medium", "high", "ultra", GraphicsPresets.Custom },
+                "high", "runtime.quality", issues) ?? "high";
             runtime.VSync = ReadBool(section, "vsync", true, "runtime.vsync", issues);
             runtime.FpsCap = (int)ReadNumber(section, "fps_cap", 60, 0, 144, "runtime.fps_cap", issues);
             if (runtime.FpsCap != 0 && runtime.FpsCap != 30 && runtime.FpsCap != 60 && runtime.FpsCap != 90
@@ -253,6 +256,26 @@ namespace AIRoom.Settings
             runtime.MasterVolume = ReadNumber(section, "master_volume", 0.8, 0, 1, "runtime.master_volume", issues);
             runtime.Muted = ReadBool(section, "muted", false, "runtime.muted", issues);
             runtime.ShowFps = ReadBool(section, "show_fps", false, "runtime.show_fps", issues);
+            runtime.RenderScale = ReadIntChoice(section, "render_scale",
+                new[] { 50, 75, 100, 125, 150, 200 }, 100, "runtime.render_scale", issues);
+            runtime.Msaa = ReadIntChoice(section, "msaa",
+                new[] { 0, 2, 4, 8 }, 4, "runtime.msaa", issues);
+            runtime.PostAa = ReadEnum(section, "post_aa",
+                new[] { "off", "fxaa", "smaa" }, "smaa", "runtime.post_aa", issues) ?? "smaa";
+            runtime.TextureQuality = ReadEnum(section, "texture_quality",
+                new[] { "full", "half", "quarter" }, "full", "runtime.texture_quality", issues) ?? "full";
+            runtime.AnisotropicFiltering = ReadIntChoice(section, "anisotropic_filtering",
+                new[] { 1, 2, 4, 8, 16 }, 4, "runtime.anisotropic_filtering", issues);
+            runtime.Shadows = ReadEnum(section, "shadows",
+                new[] { "off", "low", "medium", "high" }, "medium", "runtime.shadows", issues) ?? "medium";
+
+            // Files written before the advanced graphics keys existed only carry a preset name.
+            // Expand that preset once; a file with any advanced key is authoritative.
+            bool anyAdvanced = section.ContainsKey("render_scale") || section.ContainsKey("msaa")
+                || section.ContainsKey("post_aa") || section.ContainsKey("texture_quality")
+                || section.ContainsKey("anisotropic_filtering") || section.ContainsKey("shadows");
+            if (!anyAdvanced && GraphicsPresets.IsPreset(runtime.Quality))
+                GraphicsPresets.Apply(runtime, runtime.Quality);
             return runtime;
         }
 
@@ -319,6 +342,12 @@ namespace AIRoom.Settings
             runtime["master_volume"] = settings.Runtime.MasterVolume;
             runtime["muted"] = settings.Runtime.Muted;
             runtime["show_fps"] = settings.Runtime.ShowFps;
+            runtime["render_scale"] = settings.Runtime.RenderScale;
+            runtime["msaa"] = settings.Runtime.Msaa;
+            runtime["post_aa"] = settings.Runtime.PostAa;
+            runtime["texture_quality"] = settings.Runtime.TextureQuality;
+            runtime["anisotropic_filtering"] = settings.Runtime.AnisotropicFiltering;
+            runtime["shadows"] = settings.Runtime.Shadows;
             root["runtime"] = runtime;
 
             var rooms = new JsonObject();
@@ -375,6 +404,24 @@ namespace AIRoom.Settings
             if (SettingsJson.TryGetChoice(node, allowed, out string value)) return value;
             issues.Add(Issue(SettingsIssueCodes.ValueInvalid, path,
                 name + " is not one of the supported values; using " + (fallback ?? "the system default") + "."));
+            return fallback;
+        }
+
+        private static int ReadIntChoice(JsonObject section, string name, int[] allowed, int fallback,
+            string path, List<SettingsIssue> issues)
+        {
+            if (section == null || !section.TryGetPropertyValue(name, out JsonNode node) || node == null)
+                return fallback;
+            if (!SettingsJson.TryGetDouble(node, out double raw) || raw != Math.Floor(raw))
+            {
+                issues.Add(Issue(SettingsIssueCodes.ValueInvalid, path,
+                    name + " must be a whole number; using " + fallback + "."));
+                return fallback;
+            }
+            int value = (int)raw;
+            if (Array.IndexOf(allowed, value) >= 0) return value;
+            issues.Add(Issue(SettingsIssueCodes.ValueInvalid, path,
+                name + " is not one of the supported values; using " + fallback + "."));
             return fallback;
         }
 

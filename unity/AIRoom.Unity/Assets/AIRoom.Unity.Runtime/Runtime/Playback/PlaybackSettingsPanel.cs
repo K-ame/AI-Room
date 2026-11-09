@@ -216,19 +216,94 @@ namespace AIRoom.Unity
                 if (picked != current) _host.SetDisplayMode(values[picked]);
             });
 
-            Row(PlayerText.T("settings.quality"), PlayerText.T("settings.qualityHint"), false, null, S(380f), () =>
+            GUILayout.Space(S(10f));
+            GUILayout.Label(PlayerText.T("settings.graphics"), _group);
+            GUILayout.Label(PlayerText.T("settings.graphicsHint"), _help);
+            GUILayout.Space(S(2f));
+
+            Row(PlayerText.T("settings.quality"), PlayerText.T("settings.qualityHint"), false, null, S(420f), () =>
             {
-                string[] values = { "low", "medium", "high", "ultra" };
+                string[] values = { "low", "medium", "high", "ultra", "custom" };
                 string[] labels =
                 {
                     PlayerText.T("settings.qualityLow"), PlayerText.T("settings.qualityMedium"),
-                    PlayerText.T("settings.qualityHigh"), PlayerText.T("settings.qualityUltra")
+                    PlayerText.T("settings.qualityHigh"), PlayerText.T("settings.qualityUltra"),
+                    PlayerText.T("settings.qualityCustom")
                 };
                 int current = IndexOf(values, _host.Quality);
-                int picked = Segmented(current, labels, 4);
+                int picked = Segmented(current, labels, 3);
                 if (picked != current) _host.SetQuality(values[picked]);
             });
 
+            Row(PlayerText.T("settings.renderScale"), PlayerText.T("settings.renderScaleHint"), false, null, S(420f), () =>
+            {
+                int[] values = { 50, 75, 100, 125, 150, 200 };
+                string[] labels = { "50%", "75%", "100%", "125%", "150%", "200%" };
+                int current = 2;
+                for (int i = 0; i < values.Length; i++)
+                    if (values[i] == _host.RenderScale) { current = i; break; }
+                int picked = Segmented(current, labels, 3);
+                if (picked != current) _host.SetRenderScale(values[picked]);
+            });
+
+            Row(PlayerText.T("settings.msaa"), PlayerText.T("settings.msaaHint"), false, null, S(340f), () =>
+            {
+                int[] values = { 0, 2, 4, 8 };
+                string[] labels = { PlayerText.T("settings.off"), "2×", "4×", "8×" };
+                int current = 2;
+                for (int i = 0; i < values.Length; i++)
+                    if (values[i] == _host.Msaa) { current = i; break; }
+                int picked = Segmented(current, labels, 4);
+                if (picked != current) _host.SetMsaa(values[picked]);
+            });
+
+            Row(PlayerText.T("settings.postAa"), PlayerText.T("settings.postAaHint"), false, null, S(340f), () =>
+            {
+                string[] values = { "off", "fxaa", "smaa" };
+                string[] labels = { PlayerText.T("settings.off"), "FXAA", "SMAA" };
+                int current = IndexOf(values, _host.PostAa);
+                int picked = Segmented(current, labels, 3);
+                if (picked != current) _host.SetPostAa(values[picked]);
+            });
+
+            Row(PlayerText.T("settings.textureQuality"), PlayerText.T("settings.textureQualityHint"), false, null, S(360f), () =>
+            {
+                string[] values = { "full", "half", "quarter" };
+                string[] labels =
+                {
+                    PlayerText.T("settings.textureFull"), PlayerText.T("settings.textureHalf"),
+                    PlayerText.T("settings.textureQuarter")
+                };
+                int current = IndexOf(values, _host.TextureQuality);
+                int picked = Segmented(current, labels, 3);
+                if (picked != current) _host.SetTextureQuality(values[picked]);
+            });
+
+            Row(PlayerText.T("settings.anisotropic"), PlayerText.T("settings.anisotropicHint"), false, null, S(400f), () =>
+            {
+                int[] values = { 1, 2, 4, 8, 16 };
+                string[] labels = { PlayerText.T("settings.off"), "2×", "4×", "8×", "16×" };
+                int current = 2;
+                for (int i = 0; i < values.Length; i++)
+                    if (values[i] == _host.AnisotropicFiltering) { current = i; break; }
+                int picked = Segmented(current, labels, 3);
+                if (picked != current) _host.SetAnisotropicFiltering(values[picked]);
+            });
+
+            Row(PlayerText.T("settings.shadows"), PlayerText.T("settings.shadowsHint"), false, null, S(380f), () =>
+            {
+                string[] values = { "off", "low", "medium", "high" };
+                string[] labels =
+                {
+                    PlayerText.T("settings.off"), PlayerText.T("settings.qualityLow"),
+                    PlayerText.T("settings.qualityMedium"), PlayerText.T("settings.qualityHigh")
+                };
+                int current = IndexOf(values, _host.Shadows);
+                int picked = Segmented(current, labels, 4);
+                if (picked != current) _host.SetShadows(values[picked]);
+            });
+
+            GUILayout.Space(S(10f));
             Row(PlayerText.T("settings.vsync"), PlayerText.T("settings.vsyncHint"), false, null, S(84f), () =>
             {
                 if (Toggle(_host.VSync)) _host.SetVSync(!_host.VSync);
@@ -253,6 +328,7 @@ namespace AIRoom.Unity
                 if (Toggle(_host.PauseOnFocusLoss)) _host.SetPauseOnFocusLoss(!_host.PauseOnFocusLoss);
             });
 
+            GUILayout.Space(S(10f));
             Row(PlayerText.T("settings.masterVolume"), PlayerText.T("settings.masterVolumeHint"), false, null, S(300f), () =>
             {
                 GUILayout.BeginHorizontal();

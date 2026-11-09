@@ -1266,6 +1266,11 @@
                       </ComboBox>
                     </Grid>
 
+                    <TextBlock loc:Loc.Key="settings.graphics" Style="{StaticResource SectionTitle}"
+                               Margin="0,8,0,4" />
+                    <TextBlock loc:Loc.Key="settings.graphicsHint" Style="{StaticResource Caption}"
+                               Margin="0,0,0,16" />
+
                     <Grid Margin="0,0,0,20">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -1276,11 +1281,121 @@
                         <TextBlock loc:Loc.Key="settings.qualityHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
                       </StackPanel>
                       <ComboBox x:Name="RuntimeQualityCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
-                                SelectedValuePath="Tag" SelectionChanged="RuntimeCombo_Changed">
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeQuality_Changed">
                         <ComboBoxItem loc:Loc.Key="settings.qualityLow" Tag="low" />
                         <ComboBoxItem loc:Loc.Key="settings.qualityMedium" Tag="medium" />
                         <ComboBoxItem loc:Loc.Key="settings.qualityHigh" Tag="high" />
                         <ComboBoxItem loc:Loc.Key="settings.qualityUltra" Tag="ultra" />
+                        <ComboBoxItem loc:Loc.Key="settings.qualityCustom" Tag="custom" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.renderScale" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.renderScaleHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimeRenderScaleCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem Content="50%" Tag="50" />
+                        <ComboBoxItem Content="75%" Tag="75" />
+                        <ComboBoxItem Content="100%" Tag="100" />
+                        <ComboBoxItem Content="125%" Tag="125" />
+                        <ComboBoxItem Content="150%" Tag="150" />
+                        <ComboBoxItem Content="200%" Tag="200" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.msaa" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.msaaHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimeMsaaCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="0" />
+                        <ComboBoxItem Content="2×" Tag="2" />
+                        <ComboBoxItem Content="4×" Tag="4" />
+                        <ComboBoxItem Content="8×" Tag="8" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.postAa" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.postAaHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimePostAaCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="off" />
+                        <ComboBoxItem Content="FXAA" Tag="fxaa" />
+                        <ComboBoxItem Content="SMAA" Tag="smaa" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.textureQuality" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.textureQualityHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimeTextureCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.textureFull" Tag="full" />
+                        <ComboBoxItem loc:Loc.Key="settings.textureHalf" Tag="half" />
+                        <ComboBoxItem loc:Loc.Key="settings.textureQuarter" Tag="quarter" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.anisotropic" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.anisotropicHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimeAnisoCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="1" />
+                        <ComboBoxItem Content="2×" Tag="2" />
+                        <ComboBoxItem Content="4×" Tag="4" />
+                        <ComboBoxItem Content="8×" Tag="8" />
+                        <ComboBoxItem Content="16×" Tag="16" />
+                      </ComboBox>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.shadows" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.shadowsHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <ComboBox x:Name="RuntimeShadowsCombo" Grid.Column="1" Style="{StaticResource AppComboBox}"
+                                SelectedValuePath="Tag" SelectionChanged="RuntimeGraphics_Changed">
+                        <ComboBoxItem loc:Loc.Key="settings.off" Tag="off" />
+                        <ComboBoxItem loc:Loc.Key="settings.qualityLow" Tag="low" />
+                        <ComboBoxItem loc:Loc.Key="settings.qualityMedium" Tag="medium" />
+                        <ComboBoxItem loc:Loc.Key="settings.qualityHigh" Tag="high" />
                       </ComboBox>
                     </Grid>
 

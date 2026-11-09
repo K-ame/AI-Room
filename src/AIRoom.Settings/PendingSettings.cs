@@ -49,6 +49,12 @@ namespace AIRoom.Settings
         public bool? PauseOnFocusLoss { get; set; }
         public double? MasterVolume { get; set; }
         public bool? Muted { get; set; }
+        public int? RenderScale { get; set; }
+        public int? Msaa { get; set; }
+        public string PostAa { get; set; }
+        public string TextureQuality { get; set; }
+        public int? AnisotropicFiltering { get; set; }
+        public string Shadows { get; set; }
     }
 
     /// <summary>
@@ -130,6 +136,23 @@ namespace AIRoom.Settings
                     settings.Runtime.PauseOnFocusLoss = runtime.PauseOnFocusLoss.Value;
                 if (runtime.MasterVolume.HasValue) settings.Runtime.MasterVolume = runtime.MasterVolume.Value;
                 if (runtime.Muted.HasValue) settings.Runtime.Muted = runtime.Muted.Value;
+                if (runtime.RenderScale.HasValue) settings.Runtime.RenderScale = runtime.RenderScale.Value;
+                if (runtime.Msaa.HasValue) settings.Runtime.Msaa = runtime.Msaa.Value;
+                if (!string.IsNullOrEmpty(runtime.PostAa)) settings.Runtime.PostAa = runtime.PostAa;
+                if (!string.IsNullOrEmpty(runtime.TextureQuality))
+                    settings.Runtime.TextureQuality = runtime.TextureQuality;
+                if (runtime.AnisotropicFiltering.HasValue)
+                    settings.Runtime.AnisotropicFiltering = runtime.AnisotropicFiltering.Value;
+                if (!string.IsNullOrEmpty(runtime.Shadows)) settings.Runtime.Shadows = runtime.Shadows;
+                // An older player writes only the preset name. Expand it so the preset label and the
+                // advanced values stay consistent; a set carrying any advanced key is authoritative.
+                bool anyAdvanced = runtime.RenderScale.HasValue || runtime.Msaa.HasValue
+                    || !string.IsNullOrEmpty(runtime.PostAa)
+                    || !string.IsNullOrEmpty(runtime.TextureQuality)
+                    || runtime.AnisotropicFiltering.HasValue
+                    || !string.IsNullOrEmpty(runtime.Shadows);
+                if (!anyAdvanced && GraphicsPresets.IsPreset(settings.Runtime.Quality))
+                    GraphicsPresets.Apply(settings.Runtime, settings.Runtime.Quality);
                 // A player value outside the allowed set falls back to the built-in default (R-SET-3).
                 settings.Runtime.Normalize();
                 changed = true;

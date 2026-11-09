@@ -1247,7 +1247,7 @@ namespace AIRoom.Shell
                 EditorStatsSwitch.IsChecked = _settings.Editor.ShowStats;
 
                 SelectByTag(RuntimeDisplayCombo, _settings.Runtime.DisplayMode);
-                SelectByTag(RuntimeQualityCombo, _settings.Runtime.Quality);
+                LoadRuntimeGraphicsControls();
                 RuntimeVSyncSwitch.IsChecked = _settings.Runtime.VSync;
                 SelectByTag(RuntimeFpsCombo, _settings.Runtime.FpsCap.ToString(CultureInfo.InvariantCulture));
                 RuntimePauseSwitch.IsChecked = _settings.Runtime.PauseOnFocusLoss;
@@ -1258,6 +1258,29 @@ namespace AIRoom.Shell
             finally
             {
                 _settingsLoading = false;
+            }
+        }
+
+        /// <summary>Fills the quality preset and its advanced graphics rows without raising handlers.</summary>
+        private void LoadRuntimeGraphicsControls()
+        {
+            bool loading = _settingsLoading;
+            _settingsLoading = true;
+            try
+            {
+                SelectByTag(RuntimeQualityCombo, _settings.Runtime.Quality);
+                SelectByTag(RuntimeRenderScaleCombo,
+                    _settings.Runtime.RenderScale.ToString(CultureInfo.InvariantCulture));
+                SelectByTag(RuntimeMsaaCombo, _settings.Runtime.Msaa.ToString(CultureInfo.InvariantCulture));
+                SelectByTag(RuntimePostAaCombo, _settings.Runtime.PostAa);
+                SelectByTag(RuntimeTextureCombo, _settings.Runtime.TextureQuality);
+                SelectByTag(RuntimeAnisoCombo,
+                    _settings.Runtime.AnisotropicFiltering.ToString(CultureInfo.InvariantCulture));
+                SelectByTag(RuntimeShadowsCombo, _settings.Runtime.Shadows);
+            }
+            finally
+            {
+                _settingsLoading = loading;
             }
         }
 
@@ -1347,9 +1370,48 @@ namespace AIRoom.Shell
         {
             if (!_initialized || _settingsLoading) return;
             _settings.Runtime.DisplayMode = RuntimeDisplayCombo.SelectedValue as string ?? "windowed";
-            _settings.Runtime.Quality = RuntimeQualityCombo.SelectedValue as string ?? "high";
             _settings.Runtime.FpsCap = (int)Math.Round(TagDouble(RuntimeFpsCombo, 60));
             SaveSettings();
+        }
+
+        private void RuntimeQuality_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_initialized || _settingsLoading) return;
+            string quality = RuntimeQualityCombo.SelectedValue as string ?? "high";
+            _settings.Runtime.Quality = quality;
+            // Choosing a preset rewrites every advanced value; Custom keeps what is already stored.
+            if (quality != GraphicsPresets.Custom) GraphicsPresets.Apply(_settings.Runtime, quality);
+            SaveSettings();
+            LoadRuntimeGraphicsControls();
+        }
+
+        private void RuntimeGraphics_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_initialized || _settingsLoading) return;
+            _settings.Runtime.RenderScale = (int)Math.Round(TagDouble(RuntimeRenderScaleCombo, 100));
+            _settings.Runtime.Msaa = (int)Math.Round(TagDouble(RuntimeMsaaCombo, 4));
+            _settings.Runtime.PostAa = RuntimePostAaCombo.SelectedValue as string ?? "smaa";
+            _settings.Runtime.TextureQuality = RuntimeTextureCombo.SelectedValue as string ?? "full";
+            _settings.Runtime.AnisotropicFiltering = (int)Math.Round(TagDouble(RuntimeAnisoCombo, 4));
+            _settings.Runtime.Shadows = RuntimeShadowsCombo.SelectedValue as string ?? "medium";
+            MarkRuntimeCustom();
+            SaveSettings();
+        }
+
+        /// <summary>An advanced change detaches the stored quality from the four presets.</summary>
+        private void MarkRuntimeCustom()
+        {
+            _settings.Runtime.Quality = GraphicsPresets.Custom;
+            bool loading = _settingsLoading;
+            _settingsLoading = true;
+            try
+            {
+                SelectByTag(RuntimeQualityCombo, GraphicsPresets.Custom);
+            }
+            finally
+            {
+                _settingsLoading = loading;
+            }
         }
 
         private void RuntimeToggle_Changed(object sender, RoutedEventArgs e)

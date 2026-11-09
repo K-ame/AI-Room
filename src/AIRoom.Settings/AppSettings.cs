@@ -173,6 +173,7 @@ namespace AIRoom.Settings
     public sealed class RuntimeSettings
     {
         public string DisplayMode { get; set; } = "windowed";
+        /// <summary>Preset name, or "custom" once an advanced graphics value is changed.</summary>
         public string Quality { get; set; } = "high";
         public bool VSync { get; set; } = true;
         public int FpsCap { get; set; } = 60;
@@ -181,15 +182,46 @@ namespace AIRoom.Settings
         public bool Muted { get; set; }
         public bool ShowFps { get; set; }
 
+        /// <summary>Percentage of the display's native render resolution.</summary>
+        public int RenderScale { get; set; } = 100;
+        /// <summary>0 disables MSAA; otherwise 2, 4 or 8 samples.</summary>
+        public int Msaa { get; set; } = 4;
+        /// <summary>Camera-space anti-aliasing: off, fxaa or smaa.</summary>
+        public string PostAa { get; set; } = "smaa";
+        /// <summary>full, half or quarter texture mipmap limit.</summary>
+        public string TextureQuality { get; set; } = "full";
+        /// <summary>1 disables anisotropic filtering; otherwise 2, 4, 8 or 16.</summary>
+        public int AnisotropicFiltering { get; set; } = 4;
+        /// <summary>Off, low, medium or high real-time shadows.</summary>
+        public string Shadows { get; set; } = "medium";
+
         public void Normalize()
         {
             if (DisplayMode != "windowed" && DisplayMode != "borderless" && DisplayMode != "fullscreen")
                 DisplayMode = "windowed";
-            if (Quality != "low" && Quality != "medium" && Quality != "high" && Quality != "ultra")
+            if (Quality != "low" && Quality != "medium" && Quality != "high"
+                && Quality != "ultra" && Quality != GraphicsPresets.Custom)
                 Quality = "high";
             if (FpsCap != 0 && FpsCap != 30 && FpsCap != 60 && FpsCap != 90 && FpsCap != 120 && FpsCap != 144)
                 FpsCap = 60;
             MasterVolume = SettingsRanges.Clamp(MasterVolume, 0, 1);
+            if (RenderScale != 50 && RenderScale != 75 && RenderScale != 100
+                && RenderScale != 125 && RenderScale != 150 && RenderScale != 200)
+                RenderScale = 100;
+            if (Msaa != 0 && Msaa != 2 && Msaa != 4 && Msaa != 8) Msaa = 4;
+            if (PostAa != "off" && PostAa != "fxaa" && PostAa != "smaa") PostAa = "smaa";
+            if (TextureQuality != "full" && TextureQuality != "half" && TextureQuality != "quarter")
+                TextureQuality = "full";
+            if (AnisotropicFiltering != 1 && AnisotropicFiltering != 2 && AnisotropicFiltering != 4
+                && AnisotropicFiltering != 8 && AnisotropicFiltering != 16)
+                AnisotropicFiltering = 4;
+            if (Shadows != "off" && Shadows != "low" && Shadows != "medium" && Shadows != "high")
+                Shadows = "medium";
+            // A hand-edited file can name a preset while carrying different advanced values; the
+            // stored quality must describe what is actually rendered.
+            if (Quality != GraphicsPresets.Custom && GraphicsPresets.IsPreset(Quality)
+                && !GraphicsPresets.Matches(this, Quality))
+                Quality = GraphicsPresets.Custom;
         }
     }
 

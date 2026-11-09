@@ -290,6 +290,18 @@ namespace AIRoom.Shell.Playback
                 startInfo.ArgumentList.Add(runtime.DisplayMode);
                 startInfo.ArgumentList.Add("--quality");
                 startInfo.ArgumentList.Add(runtime.Quality);
+                startInfo.ArgumentList.Add("--render-scale");
+                startInfo.ArgumentList.Add(runtime.RenderScale.ToString(CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add("--msaa");
+                startInfo.ArgumentList.Add(runtime.Msaa.ToString(CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add("--post-aa");
+                startInfo.ArgumentList.Add(runtime.PostAa);
+                startInfo.ArgumentList.Add("--texture-quality");
+                startInfo.ArgumentList.Add(runtime.TextureQuality);
+                startInfo.ArgumentList.Add("--aniso");
+                startInfo.ArgumentList.Add(runtime.AnisotropicFiltering.ToString(CultureInfo.InvariantCulture));
+                startInfo.ArgumentList.Add("--shadows");
+                startInfo.ArgumentList.Add(runtime.Shadows);
                 startInfo.ArgumentList.Add("--vsync");
                 startInfo.ArgumentList.Add(runtime.VSync ? "1" : "0");
                 startInfo.ArgumentList.Add("--fps-cap");

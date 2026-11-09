@@ -60,6 +60,12 @@
   "runtime": {
     "display_mode": "windowed",
     "quality": "high",
+    "render_scale": 100,
+    "msaa": 4,
+    "post_aa": "smaa",
+    "texture_quality": "full",
+    "anisotropic_filtering": 4,
+    "shadows": "medium",
     "vsync": true,
     "fps_cap": 60,
     "pause_on_focus_loss": true,
@@ -120,7 +126,10 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
   "room_id": "studio-01",
   "common": { "language": "ja", "reduce_motion": true },
   "runtime": {
-    "display_mode": "borderless", "quality": "ultra", "vsync": false,
+    "display_mode": "borderless", "quality": "custom",
+    "render_scale": 125, "msaa": 8, "post_aa": "smaa", "texture_quality": "full",
+    "anisotropic_filtering": 16, "shadows": "high",
+    "vsync": false,
     "fps_cap": 144, "pause_on_focus_loss": false, "master_volume": 0.35, "muted": false
   },
   "room": { "audio.ambient.enabled": true, "audio.ambient.volume": 0.4 }
@@ -173,7 +182,13 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | 键 | 类型 | 默认 | 范围 / 取值 | 说明 |
 | --- | --- | --- | --- | --- |
 | `display_mode` | choice | `windowed` | `windowed` / `borderless` / `fullscreen` | 播放器窗口模式 |
-| `quality` | choice | `high` | `low` / `medium` / `high` / `ultra` | 画质档位；具体项目见 `performance.md` |
+| `quality` | choice | `high` | `low` / `medium` / `high` / `ultra` / `custom` | 画质档位；选择预设会填入 §6.1 的高级项，手动改动高级项后变为 `custom` |
+| `render_scale` | choice | `100` | `50` / `75` / `100` / `125` / `150` / `200` | 内部渲染分辨率百分比；窗口与 UI 仍按原生像素输出 |
+| `msaa` | choice | `4` | `0` / `2` / `4` / `8` | URP 管线 MSAA 采样数；`0` 关闭 |
+| `post_aa` | choice | `smaa` | `off` / `fxaa` / `smaa` | 相机后处理抗锯齿；与 MSAA 独立叠加 |
+| `texture_quality` | choice | `full` | `full` / `half` / `quarter` | 全局纹理 mip 限制：完整 / 半分辨率 / 四分之一 |
+| `anisotropic_filtering` | choice | `4` | `1` / `2` / `4` / `8` / `16` | 各向异性过滤倍率；`1` 关闭 |
+| `shadows` | choice | `medium` | `off` / `low` / `medium` / `high` | 主光阴影距离、贴图分辨率与级联数；`off` 同时关闭作者标注的投影灯 |
 | `vsync` | toggle | `true` | — | 垂直同步 |
 | `fps_cap` | choice | `60` | `30` / `60` / `90` / `120` / `144` / `0` | `0` 表示不限 |
 | `pause_on_focus_loss` | toggle | `true` | — | 窗口失焦时暂停呈现与世界推进 |
@@ -187,6 +202,26 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 - `display_mode` 只作用于 `window` 呈现面；桌宠小窗与桌面壁纸是独立的呈现面，不通过 `display_mode` 选择（ADR-0021、`presentation-modes.md`）。`windowed` 使用上次的窗口尺寸（首次为 1280×720）；`borderless` 与 `fullscreen` 按显示器原生分辨率渲染，避免合成器把较小的缓冲放大导致整屏发虚。
 - 全局主音量、静音与显示设置不进入房间包；作者不能覆盖。
 - 画质档位只影响渲染与呈现，不改变 Core 世界状态、计划或事件。
+
+### 6.1 画质预设与高级图形项
+
+`quality` 的四个预设同时决定 Unity 品质等级与六项高级图形值：
+
+| 预设 | Unity 等级 | `render_scale` | `msaa` | `post_aa` | `texture_quality` | `anisotropic_filtering` | `shadows` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `low` | Low | 75 | 0 | `off` | `quarter` | 1 | `off` |
+| `medium` | Medium | 100 | 2 | `fxaa` | `half` | 2 | `low` |
+| `high`（默认） | High | 100 | 4 | `smaa` | `full` | 4 | `medium` |
+| `ultra` | Ultra | 100 | 8 | `smaa` | `full` | 16 | `high` |
+
+- 选择预设会覆盖 §6 表中的六项高级值；单独改动任一高级项会把 `quality` 置为 `custom`。`custom` 使用 Unity High 品质等级，其余项保持用户当前值。
+- 读取设置文件或变更集时，如果 `quality` 是预设但高级值与上表不符，归一化为 `custom`，保证存储的档位名称与实际渲染一致；旧版播放器只写预设名时，按上表展开（§3.4）。
+- 旧版本设置文件只有 `quality` 而没有高级键时，读取时按上表展开该预设，避免出现 `quality: low` 搭配高级默认值的错配。
+- 所有项在播放器内即时生效，无需重启；Shell 设置页与暂停层设置页读取同一组值，经变更集（§3.4）回写。
+- `render_scale` 只缩放内部渲染缓冲，窗口、鼠标坐标与暂停层 UI 仍按原生像素绘制，放大后不会整屏发虚。
+- `msaa` 写入 URP 资产的采样数；`post_aa` 写入每台播放相机的 `UniversalAdditionalCameraData.antialiasing`（播放相机已开启后处理）。
+- `texture_quality` 使用全局纹理 mip 限制（0/1/2 级）；`anisotropic_filtering` 同时设置全局各向异性上限与强制最小值，`1` 表示关闭。
+- `shadows` 写入 URP 主光阴影：`low` 15 m / 1024 / 1 级联，`medium` 30 m / 2048 / 1，`high` 50 m / 4096 / 2；`off` 额外把作者标注的投影灯设为 `LightShadows.None`。附加光阴影由项目 URP 资产统一关闭，不随该选项变化。
 
 ## 7. 作者声明格式
 
@@ -412,3 +447,4 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | ST-07 | 设置文件损坏、未知字段、越界值的回退与备份 |
 | ST-08 | 作者文件不能引入脚本/路径/URL；标签按纯文本渲染 |
 | ST-09 | 播放器变更集的合并、`system` 语言、空房间覆盖与非法值回退 |
+| ST-10 | 画质预设展开高级项、手动改动画质变 `custom`、越界值归一化、`settings.json` 与变更集往返 |
