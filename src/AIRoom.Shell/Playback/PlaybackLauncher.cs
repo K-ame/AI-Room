@@ -45,6 +45,14 @@ namespace AIRoom.Shell.Playback
         /// <summary>Stop restarting a player that keeps losing its window (e.g. a broken shell).</summary>
         private const int MaxPlayerRelaunches = 3;
 
+        /// <summary>
+        /// The shell steps aside only once the player has painted its loading page (a marker file
+        /// works for every surface), so the user never stares at the desktop while the engine
+        /// boots. The timeout prevents a broken player from pinning the shell.
+        /// </summary>
+        private const int PlayerReadyWaitMs = 4000;
+        private const int PlayerReadyPollMs = 50;
+
         private readonly SynchronizationContext _ui;
         private readonly Action<string> _onFailed;
         private readonly Action _onReady;
@@ -57,6 +65,7 @@ namespace AIRoom.Shell.Playback
         private Process _host;
         private Process _player;
         private Timer _readyTimer;
+        private Timer _playerReadyTimer;
         private string _hostUrl;
         private int _state; // 0 starting, 1 ready, 2 finished
         private bool _disposed;
@@ -74,6 +83,7 @@ namespace AIRoom.Shell.Playback
         private string _roomId;
         private bool _reduceMotion;
         private bool _playtest;
+        private string _playerReadyFile;
 
         internal PlaybackSession(Action<string> onFailed, Action onReady, Action onExit, StreamWriter hostLog)
         {
@@ -184,10 +194,12 @@ namespace AIRoom.Shell.Playback
                 return;
             }
 
+            string readyFile = Path.Combine(Path.GetTempPath(),
+                "airoom-player-" + Guid.NewGuid().ToString("N") + ".ready");
             Process player;
             try
             {
-                player = StartPlayer(surface, playerLogPath);
+                player = StartPlayer(surface, playerLogPath, readyFile);
             }
             catch (Exception ex)
             {
@@ -203,23 +215,66 @@ namespace AIRoom.Shell.Playback
                     return;
                 }
                 _player = player;
+                _playerReadyFile = readyFile;
                 _state = 1;
             }
             Timer timer = Interlocked.Exchange(ref _readyTimer, null);
             if (timer != null) timer.Dispose();
-            Post(_onReady);
+            WaitForPlayerReady(player, readyFile);
         }
 
-        private Process StartPlayer(string surface, string playerLogPath)
+        /// <summary>
+        /// Keeps the shell on screen until the player reports that its loading page reached the
+        /// screen. The player hides its window while the engine boots, and writes the marker file
+        /// after the loading layer has been painted; the same signal covers window, pet and
+        /// wallpaper surfaces.
+        /// </summary>
+        private void WaitForPlayerReady(Process player, string readyFile)
         {
-            var startInfo = CreatePlayerStartInfo(surface, playerLogPath);
+            var started = Stopwatch.StartNew();
+            Timer timer = null;
+            timer = new Timer(_ =>
+            {
+                bool ready;
+                try
+                {
+                    ready = File.Exists(readyFile);
+                }
+                catch (Exception)
+                {
+                    ready = false;
+                }
+                if (!ready && started.ElapsedMilliseconds < PlayerReadyWaitMs) return;
+                TryDelete(readyFile);
+                lock (_gate) _playerReadyFile = null;
+                if (!ReferenceEquals(Interlocked.Exchange(ref _playerReadyTimer, null), timer)) return;
+                timer.Dispose();
+                lock (_gate)
+                {
+                    if (_state != 1 || !ReferenceEquals(_player, player)) return;
+                }
+                Post(_onReady);
+            }, null, PlayerReadyPollMs, PlayerReadyPollMs);
+            Timer previous = Interlocked.Exchange(ref _playerReadyTimer, timer);
+            if (previous != null) previous.Dispose();
+        }
+
+        private Process StartPlayer(string surface, string playerLogPath, string readyFile)
+        {
+            var startInfo = CreatePlayerStartInfo(surface, playerLogPath, readyFile);
             var player = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             player.Exited += PlayerExited;
             player.Start();
             return player;
         }
 
-        private ProcessStartInfo CreatePlayerStartInfo(string surface, string playerLogPath)
+        private static void TryDelete(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { File.Delete(path); } catch (Exception) { }
+        }
+
+        private ProcessStartInfo CreatePlayerStartInfo(string surface, string playerLogPath, string readyFile)
         {
             string url;
             string executable;
@@ -323,6 +378,11 @@ namespace AIRoom.Shell.Playback
                 startInfo.ArgumentList.Add("--room-id");
                 startInfo.ArgumentList.Add(roomId);
             }
+            if (!string.IsNullOrEmpty(readyFile))
+            {
+                startInfo.ArgumentList.Add("--ready-file");
+                startInfo.ArgumentList.Add(readyFile);
+            }
             if (!string.IsNullOrEmpty(playerLogPath))
             {
                 startInfo.ArgumentList.Add("-logFile");
@@ -389,6 +449,8 @@ namespace AIRoom.Shell.Playback
 
             Timer timer = Interlocked.Exchange(ref _readyTimer, null);
             if (timer != null) timer.Dispose();
+            Timer readyTimer = Interlocked.Exchange(ref _playerReadyTimer, null);
+            if (readyTimer != null) readyTimer.Dispose();
             StopHost();
             Post(_onExit);
         }
@@ -403,7 +465,7 @@ namespace AIRoom.Shell.Playback
             try
             {
                 // The old window lived under Explorer's WorkerW; start the replacement in that surface.
-                player = StartPlayer("wallpaper", NextPlayerLogPath());
+                player = StartPlayer("wallpaper", NextPlayerLogPath(), null);
             }
             catch (Exception ex)
             {
@@ -443,6 +505,8 @@ namespace AIRoom.Shell.Playback
                 if (_state != 1) return;
                 _state = 2;
             }
+            Timer readyTimer = Interlocked.Exchange(ref _playerReadyTimer, null);
+            if (readyTimer != null) readyTimer.Dispose();
             StopHost();
             Post(() => _onFailed(message));
         }
@@ -457,6 +521,8 @@ namespace AIRoom.Shell.Playback
             if (Interlocked.CompareExchange(ref _state, 2, 0) != 0) return;
             Timer timer = Interlocked.Exchange(ref _readyTimer, null);
             if (timer != null) timer.Dispose();
+            Timer readyTimer = Interlocked.Exchange(ref _playerReadyTimer, null);
+            if (readyTimer != null) readyTimer.Dispose();
             StopHost();
             KillPlayer();
             Post(() => _onFailed(message));
@@ -554,6 +620,15 @@ namespace AIRoom.Shell.Playback
             Interlocked.Exchange(ref _state, 2);
             Timer timer = Interlocked.Exchange(ref _readyTimer, null);
             if (timer != null) timer.Dispose();
+            Timer readyTimer = Interlocked.Exchange(ref _playerReadyTimer, null);
+            if (readyTimer != null) readyTimer.Dispose();
+            string readyFile;
+            lock (_gate)
+            {
+                readyFile = _playerReadyFile;
+                _playerReadyFile = null;
+            }
+            TryDelete(readyFile);
             StopHost();
             KillPlayer();
             if (_hostLog != null)

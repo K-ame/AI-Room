@@ -10,6 +10,11 @@ namespace AIRoom.Unity
         public bool Paused;
         public bool Loading;
         public string LoadingText;
+        /// <summary>Stage-based progress, 0..1. It only moves when a real load stage completes.</summary>
+        public float LoadingProgress = 1f;
+        /// <summary>1 while loading, falling to 0 as the room fades in underneath.</summary>
+        public float LoadingFade = 1f;
+        public bool ReduceMotion;
         public string Error;
         public int CameraCount;
         public string Surface = "window";
@@ -54,8 +59,20 @@ namespace AIRoom.Unity
         private GUIStyle _centerBody;
         private GUIStyle _petButton;
         private GUIStyle _toastText;
+        private GUIStyle _loadingBrand;
+        private GUIStyle _loadingTitle;
+        private GUIStyle _loadingTitleSmall;
+        private GUIStyle _loadingStage;
+        private GUIStyle _loadingStageSmall;
         private Texture2D _wallBackdrop;
         private Texture2D _toastBackdrop;
+        private Texture2D _loadingBackdrop;
+        private Texture2D _loadingGlow;
+        private Texture2D _loadingAccent;
+        private Texture2D _loadingTrack;
+        private Texture2D _loadingShimmer;
+        private float _loadingProgressShown = -1f;
+        private float _loadingProgressAt;
         private bool _stylesReady;
         private float _styleScale;
         private float _scale = 1f;
@@ -122,7 +139,18 @@ namespace AIRoom.Unity
             // the 1280x720 design units.
             _scale = Mathf.Clamp(Screen.height / 720f, 0.8f, 2.2f);
             EnsureStyles();
-            if (view.WallShown && !view.Loading && string.IsNullOrEmpty(view.Error))
+            float width = Screen.width;
+            float height = Screen.height;
+
+            // The loading screen covers every surface: the room is not present yet, and on the
+            // window surface it dissolves into the first room frame instead of cutting to it.
+            if (view.Loading)
+            {
+                DrawLoading(width, height, view);
+                return;
+            }
+
+            if (view.WallShown && string.IsNullOrEmpty(view.Error))
                 DrawWall(view);
             if (string.Equals(view.Surface, "wallpaper", StringComparison.Ordinal))
             {
@@ -132,16 +160,6 @@ namespace AIRoom.Unity
             if (string.Equals(view.Surface, "pet", StringComparison.Ordinal))
             {
                 DrawPet(view, true);
-                return;
-            }
-
-            float width = Screen.width;
-            float height = Screen.height;
-
-            if (view.Loading)
-            {
-                DrawCenterCard(width, height, PlayerText.T("player.loading.title"),
-                    string.IsNullOrEmpty(view.LoadingText) ? PlayerText.T("player.loading.package") : view.LoadingText, null);
                 return;
             }
 
@@ -291,12 +309,6 @@ namespace AIRoom.Unity
         {
             float width = Screen.width;
             float height = Screen.height;
-            if (view.Loading)
-            {
-                DrawPetCard(width, height, PlayerText.T("player.loading.title"),
-                    string.IsNullOrEmpty(view.LoadingText) ? PlayerText.T("player.loading.package") : view.LoadingText, null, null);
-                return;
-            }
             if (!string.IsNullOrEmpty(view.Error))
             {
                 DrawPetCard(width, height, PlayerText.T("player.error.title"), view.Error,
@@ -336,15 +348,123 @@ namespace AIRoom.Unity
                     PlayerText.T("player.home"), _button)) _quit();
         }
 
-        private void DrawCenterCard(float width, float height, string title, string body, string hint)
+        /// <summary>
+        /// Full-screen loading presentation. It is deliberately not a dialog card: the room has not
+        /// been shown yet, so the screen owns the frame until the first room image is ready. The
+        /// alpha fade is driven by <see cref="PlaybackViewModel.LoadingFade"/> from the player.
+        /// </summary>
+        private void DrawLoading(float width, float height, PlaybackViewModel view)
         {
-            GUI.Box(new Rect(0f, 0f, width, height), GUIContent.none, _overlay);
-            var card = new Rect((width - S(460f)) * 0.5f, height * 0.5f - S(100f), S(460f), S(190f));
-            GUI.Box(card, GUIContent.none, _panel);
-            GUI.Label(new Rect(card.x + S(24f), card.y + S(24f), card.width - S(48f), S(30f)), title, _centerTitle);
-            GUI.Label(new Rect(card.x + S(24f), card.y + S(66f), card.width - S(48f), S(80f)), body, _centerBody);
-            if (!string.IsNullOrEmpty(hint))
-                GUI.Label(new Rect(card.x + S(24f), card.y + S(148f), card.width - S(48f), S(24f)), hint, _muted);
+            float fade = Mathf.Clamp01(view.LoadingFade);
+            if (fade <= 0.001f) return;
+            GUI.color = new Color(1f, 1f, 1f, fade);
+
+            GUI.DrawTexture(new Rect(0f, 0f, width, height), _loadingBackdrop, ScaleMode.StretchToFill);
+
+            bool wide = width >= S(760f) && height >= S(420f);
+            float blockWidth = wide ? S(420f) : Mathf.Min(width - S(32f), S(300f));
+            if (blockWidth <= 0f)
+            {
+                GUI.color = Color.white;
+                return;
+            }
+            float blockX = (width - blockWidth) * 0.5f;
+            float blockY = height * 0.5f - S(wide ? 78f : 54f);
+
+            float glow = wide ? S(780f) : Mathf.Max(width, height) * 1.15f;
+            GUI.DrawTexture(new Rect(width * 0.5f - glow * 0.5f, blockY + S(36f) - glow * 0.5f,
+                glow, glow), _loadingGlow, ScaleMode.StretchToFill);
+
+            if (wide)
+            {
+                GUI.Label(new Rect(S(44f), S(32f), S(240f), S(24f)), "AIRoom", _loadingBrand);
+            }
+
+            float titleY = blockY + S(wide ? 16f : 12f);
+            GUI.DrawTexture(new Rect(blockX, blockY, S(wide ? 38f : 26f), S(3f)), _loadingAccent);
+            GUI.Label(new Rect(blockX, titleY, blockWidth, S(wide ? 46f : 28f)),
+                PlayerText.T("player.loading.title"), wide ? _loadingTitle : _loadingTitleSmall);
+
+            string stage = string.IsNullOrEmpty(view.LoadingText)
+                ? PlayerText.T("player.loading.package")
+                : view.LoadingText;
+            float stageY = titleY + S(wide ? 44f : 26f);
+            GUI.Label(new Rect(blockX, stageY, blockWidth, S(wide ? 24f : 18f)), stage,
+                wide ? _loadingStage : _loadingStageSmall);
+
+            float progress = LoadingProgress(view);
+            var track = new Rect(blockX, stageY + S(wide ? 34f : 26f), blockWidth,
+                S(wide ? 4f : 3f));
+            GUI.DrawTexture(track, _loadingTrack, ScaleMode.StretchToFill);
+            float filled = Mathf.Round(track.width * progress);
+            if (filled > 0f)
+            {
+                var fill = new Rect(track.x, track.y, filled, track.height);
+                GUI.DrawTexture(fill, _loadingAccent, ScaleMode.StretchToFill);
+                // A slow highlight inside the filled part keeps the screen alive without implying
+                // progress that has not happened. Reduced motion leaves it out entirely.
+                if (!view.ReduceMotion && progress < 0.995f)
+                {
+                    float shineWidth = Mathf.Min(S(72f), fill.width);
+                    float travel = Mathf.Max(0f, fill.width - shineWidth);
+                    float phase = Mathf.Repeat(Time.unscaledTime * 0.5f, 1f);
+                    GUI.DrawTexture(new Rect(fill.x + travel * phase, fill.y, shineWidth, fill.height),
+                        _loadingShimmer, ScaleMode.StretchToFill);
+                }
+            }
+
+            GUI.color = Color.white;
+        }
+
+        /// <summary>Eases the bar toward the latest real stage instead of jumping on every stage.</summary>
+        private float LoadingProgress(PlaybackViewModel view)
+        {
+            if (_loadingProgressShown < 0f || view.LoadingProgress + 0.02f < _loadingProgressShown)
+            {
+                _loadingProgressShown = Mathf.Clamp01(view.LoadingProgress);
+                _loadingProgressAt = Time.realtimeSinceStartup;
+            }
+            float now = Time.realtimeSinceStartup;
+            float dt = Mathf.Clamp(now - _loadingProgressAt, 0f, 0.1f);
+            _loadingProgressAt = now;
+            float target = Mathf.Clamp01(view.LoadingProgress);
+            _loadingProgressShown = view.ReduceMotion
+                ? target
+                : Mathf.MoveTowards(_loadingProgressShown, target, Mathf.Max(0.004f, 1.6f * dt));
+            return _loadingProgressShown;
+        }
+
+        private Texture2D MakeVerticalGradient(Color top, Color bottom)
+        {
+            const int height = 64;
+            var texture = new Texture2D(1, height, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < height; y++)
+                texture.SetPixel(0, y, Color.Lerp(bottom, top, y / (height - 1f)));
+            texture.Apply();
+            _textures.Add(texture);
+            return texture;
+        }
+
+        private Texture2D MakeRadialGlow(int size, Color color)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < size; y++)
+            {
+                float dy = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f;
+                    float falloff = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    falloff *= falloff;
+                    falloff *= falloff;
+                    texture.SetPixel(x, y, new Color(color.r, color.g, color.b, color.a * falloff));
+                }
+            }
+            texture.Apply();
+            _textures.Add(texture);
+            return texture;
         }
 
         /// <summary>
@@ -426,8 +546,25 @@ namespace AIRoom.Unity
             _toastText = Style(13, new Color(0.92f, 0.95f, 0.99f), FontStyle.Normal);
             _toastText.alignment = TextAnchor.MiddleCenter;
 
+            _loadingBrand = Style(12, new Color(0.5f, 0.58f, 0.68f), FontStyle.Normal);
+            _loadingTitle = Style(30, new Color(0.96f, 0.97f, 1f), FontStyle.Bold);
+            _loadingTitleSmall = Style(17, new Color(0.96f, 0.97f, 1f), FontStyle.Bold);
+            _loadingStage = Style(13, new Color(0.62f, 0.69f, 0.78f), FontStyle.Normal);
+            _loadingStageSmall = Style(11, new Color(0.62f, 0.69f, 0.78f), FontStyle.Normal);
+            _loadingTitle.alignment = TextAnchor.MiddleLeft;
+            _loadingTitleSmall.alignment = TextAnchor.MiddleLeft;
+            _loadingStage.alignment = TextAnchor.MiddleLeft;
+            _loadingStageSmall.alignment = TextAnchor.MiddleLeft;
+            _loadingBrand.alignment = TextAnchor.MiddleLeft;
+
             _wallBackdrop = MakeTexture(new Color(0.012f, 0.014f, 0.018f, 1f));
             _toastBackdrop = MakeTexture(new Color(0.04f, 0.05f, 0.065f, 0.86f));
+            _loadingBackdrop = MakeVerticalGradient(new Color(0.055f, 0.068f, 0.086f),
+                new Color(0.014f, 0.018f, 0.026f));
+            _loadingGlow = MakeRadialGlow(128, new Color(0.24f, 0.62f, 0.66f, 0.32f));
+            _loadingAccent = MakeTexture(new Color(0.31f, 0.62f, 0.66f, 1f));
+            _loadingTrack = MakeTexture(new Color(1f, 1f, 1f, 0.12f));
+            _loadingShimmer = MakeTexture(new Color(1f, 1f, 1f, 0.18f));
         }
 
         private GUIStyle Style(int size, Color color, FontStyle fontStyle)

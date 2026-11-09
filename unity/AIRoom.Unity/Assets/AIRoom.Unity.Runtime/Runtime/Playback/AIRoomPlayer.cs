@@ -38,6 +38,20 @@ namespace AIRoom.Unity
         private const float PauseRenderGraceSeconds = 0.35f;
 
         /// <summary>
+        /// The loading screen stays at full opacity for a moment after the last asset arrives, then
+        /// dissolves into the room. Waiting for the first snapshot avoids revealing a default pose.
+        /// </summary>
+        private const float RevealSeconds = 0.55f;
+        private const float ReduceMotionRevealSeconds = 0.12f;
+        private const float FirstSnapshotWaitSeconds = 1.2f;
+
+        /// <summary>
+        /// A new Unity window is white until the engine presents its first frame. The player keeps
+        /// the window hidden until the loading layer has been painted, then reveals it.
+        /// </summary>
+        private const float StartupRevealTimeoutSeconds = 2f;
+
+        /// <summary>
         /// Player-loop rate while stopped: low enough to idle (R-PERF-10), high enough that the
         /// pause card still reacts to a click. 4 Hz caps the input delay at about 250 ms.
         /// </summary>
@@ -72,6 +86,10 @@ namespace AIRoom.Unity
         private bool _failed;
         private string _error;
         private string _loadingText;
+        private float _loadingProgress = 0.03f;
+        private float _readyAt;
+        private float _revealAt = -1f;
+        private float _revealDuration;
         private string _hostError;
         private float _fps = 60f;
         private float _startedAt;
@@ -81,6 +99,10 @@ namespace AIRoom.Unity
         private bool _observerReported;
         private bool _hovering = true;
         private bool _surfaceVisible = true;
+        private bool _startupWindowHidden;
+        private bool _startupPainted;
+        private int _startupHiddenRepaints;
+        private float _startupHiddenAt;
         private bool _renderStopped;
         private float _renderStopAt;
         private float _nextStopProbe;
@@ -164,6 +186,7 @@ namespace AIRoom.Unity
 
             PlayerText.Initialize(_options.Language);
             _loadingText = PlayerText.T("player.loading.package");
+            _loadingProgress = 0.03f;
             _roomSettings = AuthorSettingsRuntime.Load(_options.PackageDirectory, _options.SettingsFile,
                 _options.RoomId);
             _roomSettings.Changed += OnAuthorSettingChanged;
@@ -188,6 +211,8 @@ namespace AIRoom.Unity
             if (!_surface.Apply(kind) && kind == PlaybackSurfaceKind.Wallpaper)
                 Debug.LogWarning("[AIRoom] surface: wallpaper unavailable, using window.");
             ApplySurfaceFrameRate(_surface.Kind);
+            _startupWindowHidden = _surface.HideWindowForStartup();
+            if (_startupWindowHidden) _startupHiddenAt = Time.realtimeSinceStartup;
 
             _overlay = new PlaybackOverlay(this, () => SetPaused(false), Quit, NextCamera,
                 () => SwitchSurface(PlaybackSurfaceKind.Pet),
@@ -222,6 +247,7 @@ namespace AIRoom.Unity
             }
 
             _loadingText = PlayerText.T("player.loading.verify");
+            _loadingProgress = 0.12f;
             _package = PackageSceneLoader.Load(_options.PackageDirectory, _json);
             foreach (var issue in _package.Issues)
                 Debug.LogWarning("[AIRoom] package: " + issue);
@@ -248,11 +274,13 @@ namespace AIRoom.Unity
 
             _builder = new SceneBuilder(_package, _root);
             _loadingText = PlayerText.T("player.loading.scene");
+            _loadingProgress = 0.3f;
             _scene = await _builder.BuildAsync();
             foreach (string warning in _scene.Warnings)
                 Debug.LogWarning("[AIRoom] scene: " + warning);
 
             _loadingText = PlayerText.T("player.loading.cameras");
+            _loadingProgress = 0.56f;
             Color background = BackgroundColor(_package.Scene);
             _cameras = new RoomCameraRig();
             _cameras.Build(_package.Room, _scene, background, _root);
@@ -272,16 +300,19 @@ namespace AIRoom.Unity
             if (!string.IsNullOrEmpty(avatarPath))
             {
                 _loadingText = PlayerText.T("player.loading.character");
+                _loadingProgress = 0.74f;
                 if (!await _character.TryLoadAvatarAsync(avatarPath))
                     Debug.LogWarning("[AIRoom] avatar: using the proxy body.");
             }
             if (_character.HasAvatar)
             {
                 _loadingText = PlayerText.T("player.loading.clips");
+                _loadingProgress = 0.86f;
                 await _character.PrepareClipsAsync(_package.Clips, _package.Room, _package.Directory, avatarPath);
             }
 
             _loadingText = PlayerText.T("player.loading.audio");
+            _loadingProgress = 0.94f;
             _audio = PlaybackAudio.Create(_root, _package.Directory, _package.Room);
             await _audio.LoadAsync();
             _audio.ApplyMaster(_masterVolume, _muted);
@@ -294,9 +325,12 @@ namespace AIRoom.Unity
                 Debug.LogWarning("[AIRoom] host: " + _hostError);
             }
 
+            _loadingProgress = 1f;
+            _loadingText = PlayerText.T("player.loading.enter");
             _loading = false;
             _ready = true;
-            _startedAt = Time.realtimeSinceStartup;
+            _readyAt = Time.realtimeSinceStartup;
+            _startedAt = _readyAt;
             ApplyWallState();
             StartCoroutine(StateLoop());
             StartCoroutine(ReportObserver(true));
@@ -515,8 +549,91 @@ namespace AIRoom.Unity
             }
         }
 
+        /// <summary>
+        /// True from the first loading frame until the room has faded in. Input waits for the room:
+        /// Esc or a camera key pressed over the loading screen must not open a layer nobody can see.
+        /// </summary>
+        private bool LoadingPresentationActive
+        {
+            get
+            {
+                if (_loading) return true;
+                if (!_ready || _failed) return false;
+                return _revealAt < 0f || Time.realtimeSinceStartup < _revealAt + _revealDuration;
+            }
+        }
+
+        /// <summary>
+        /// Assets are ready, but the first snapshot may still be in flight. Hold the loading screen
+        /// until that snapshot lands (or a short timeout for an unreachable Host) so the first room
+        /// frame is the current pose rather than the default avatar.
+        /// </summary>
+        private void UpdateLoadingPresentation()
+        {
+            if (!_ready || _loading || _failed || _revealAt >= 0f) return;
+            bool synced = _snapshot != null || _host == null || !_host.IsConfigured;
+            float waited = Time.realtimeSinceStartup - _readyAt;
+            if (!synced && waited < FirstSnapshotWaitSeconds) return;
+            _revealAt = Time.realtimeSinceStartup;
+            _revealDuration = _reduceMotion ? ReduceMotionRevealSeconds : RevealSeconds;
+            Debug.Log("[AIRoom] loading reveal synced=" + (synced ? "true" : "false") +
+                      " waited=" + waited.ToString("0.00") + "s");
+        }
+
+        /// <summary>
+        /// Safety net for the hidden startup window: if no Repaint reaches the loading layer
+        /// (some drivers stop presenting a hidden window), show it anyway instead of leaving the
+        /// player invisible forever.
+        /// </summary>
+        private void UpdateStartupReveal()
+        {
+            if (!_startupWindowHidden) return;
+            // The loading layer was painted into the previous frame, which has already been
+            // presented to the swap chain; showing now cannot expose the engine's blank surface.
+            if (_startupPainted)
+            {
+                RevealStartupWindow();
+                return;
+            }
+            if (Time.realtimeSinceStartup - _startupHiddenAt < StartupRevealTimeoutSeconds) return;
+            Debug.LogWarning("[AIRoom] startup window reveal timed out: repaints=" + _startupHiddenRepaints);
+            RevealStartupWindow();
+        }
+
+        private void RevealStartupWindow()
+        {
+            if (!_startupWindowHidden) return;
+            _startupWindowHidden = false;
+            if (_surface != null) _surface.ShowAfterStartup();
+            SignalPlayerReady();
+            Debug.Log("[AIRoom] startup window revealed: repaints=" + _startupHiddenRepaints +
+                      " after=" + (Time.realtimeSinceStartup - _startupHiddenAt).ToString("0.000") + "s");
+        }
+
+        /// <summary>
+        /// Tells the supervising shell that the loading page is on screen so it can step aside.
+        /// A marker file works for every surface, including the wallpaper window reparented under
+        /// Explorer, where the process has no ordinary main window to observe.
+        /// </summary>
+        private void SignalPlayerReady()
+        {
+            if (_options == null || string.IsNullOrEmpty(_options.ReadyFile)) return;
+            string path = _options.ReadyFile;
+            _options.ReadyFile = null;
+            try
+            {
+                File.WriteAllText(path, "ready");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[AIRoom] ready file failed: " + ex.Message);
+            }
+        }
+
         private void Update()
         {
+            UpdateStartupReveal();
+            UpdateLoadingPresentation();
             float delta = Time.unscaledDeltaTime;
             if (delta > 0f) _fps = Mathf.Lerp(_fps, 1f / delta, 0.08f);
 
@@ -536,7 +653,7 @@ namespace AIRoom.Unity
 
             // The pet and wallpaper surfaces have no HUD: Esc, camera keys and camera numbers belong
             // to the window; the wallpaper is controlled from its tray icon and global hotkeys.
-            if (_ready && !_failed && !noHud)
+            if (_ready && !_failed && !noHud && !LoadingPresentationActive)
             {
                 bool settingsOpen = _overlay != null && _overlay.SettingsOpen;
                 if (Input.GetKeyDown(KeyCode.Escape))
@@ -577,7 +694,8 @@ namespace AIRoom.Unity
             }
 
             float elapsed = Time.realtimeSinceStartup - _startedAt;
-            if (!_autoPauseDone && _ready && !string.IsNullOrEmpty(_options.AutoPauseAt))
+            if (!_autoPauseDone && _ready && !LoadingPresentationActive &&
+                !string.IsNullOrEmpty(_options.AutoPauseAt))
             {
                 float pauseAt;
                 if (float.TryParse(_options.AutoPauseAt, System.Globalization.NumberStyles.Float,
@@ -1447,17 +1565,55 @@ namespace AIRoom.Unity
                 if (Event.current != null && Event.current.type == EventType.Repaint) _guiRepaints++;
             }
             if (_overlay == null || _view == null) return;
+
+            // The OS window starts hidden so the engine's white pre-first-frame surface is never
+            // seen. Paint the loading layer while hidden, then reveal the window on a later frame
+            // so its first visible content is already the loading screen.
+            if (_startupWindowHidden)
+            {
+                BuildViewModel();
+                _overlay.Draw(_view);
+                if (Event.current != null && Event.current.type == EventType.Repaint)
+                {
+                    _startupHiddenRepaints++;
+                    _startupPainted = true;
+                }
+                return;
+            }
+
             // Hidden surfaces have nobody to click anything. A visible pause card keeps running
             // IMGUI while rendering is stopped so its Resume/Home/camera buttons stay live.
             if (!_surfaceVisible) return;
             BuildViewModel();
             _overlay.Draw(_view);
+            if (Event.current != null && Event.current.type == EventType.Repaint) SignalPlayerReady();
             if (_paused) _guiDraws++;
         }
 
         private void BuildViewModel()
         {
-            _view.Loading = _loading;
+            bool loadingView = _loading;
+            float loadingFade = 1f;
+            if (!_loading && _ready && !_failed)
+            {
+                if (_revealAt < 0f)
+                {
+                    loadingView = true;
+                }
+                else
+                {
+                    float t = _revealDuration <= 0f
+                        ? 1f
+                        : Mathf.Clamp01((Time.realtimeSinceStartup - _revealAt) / _revealDuration);
+                    loadingFade = Mathf.SmoothStep(1f, 0f, t);
+                    loadingView = t < 1f;
+                }
+            }
+
+            _view.Loading = loadingView;
+            _view.LoadingFade = loadingFade;
+            _view.LoadingProgress = _loadingProgress;
+            _view.ReduceMotion = _reduceMotion;
             _view.LoadingText = _loadingText;
             _view.Paused = _paused;
             _view.Error = _error;

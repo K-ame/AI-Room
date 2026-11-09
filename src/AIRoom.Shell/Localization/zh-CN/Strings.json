@@ -833,6 +833,7 @@
   "player.loading.character": "加载角色…",
   "player.loading.clips": "加载动作…",
   "player.loading.audio": "加载音频…",
+  "player.loading.enter": "正在进入房间…",
   "player.loading.title": "正在准备房间",
   "player.hud.now": "现在",
   "player.hud.remaining": "剩余",

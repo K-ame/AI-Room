@@ -58,6 +58,8 @@ namespace AIRoom.Unity
         public bool Playtest;
         /// <summary>The desktop shell owns the session and relaunches the player when its window dies.</summary>
         public bool Supervised;
+        /// <summary>Marker file the shell waits for before stepping aside; written once the loading page is painted.</summary>
+        public string ReadyFile;
         /// <summary>How many times this player already restarted itself without a supervisor.</summary>
         public int RelaunchCount;
 
@@ -139,6 +141,7 @@ namespace AIRoom.Unity
                     case "height": options.Height = ParseInt(Value(args, ref i, inline)); break;
                     case "playtest": options.Playtest = true; break;
                     case "supervised": options.Supervised = true; break;
+                    case "ready-file": options.ReadyFile = Value(args, ref i, inline); break;
                     case "relaunch-count": options.RelaunchCount = ParseInt(Value(args, ref i, inline)); break;
                 }
             }

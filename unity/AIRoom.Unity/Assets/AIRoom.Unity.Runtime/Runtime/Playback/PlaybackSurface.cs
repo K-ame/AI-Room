@@ -55,6 +55,43 @@ namespace AIRoom.Unity
         /// <summary>False while the current surface is minimized, cloaked or fully covered.</summary>
         public bool Visible { get { return _visible; } }
 
+        /// <summary>
+        /// Keeps the window hidden until the player has drawn its first loading frame. A newly created
+        /// Unity window is white until Unity presents, so showing it immediately produces a white
+        /// flash between the shell and the loading screen. The wallpaper surface is left alone: its
+        /// window lives under Explorer and must not be shown or hidden by the player.
+        /// </summary>
+        public bool HideWindowForStartup()
+        {
+#if UNITY_STANDALONE_WIN
+            // SupportsWindowShells is false in the editor: never hide the editor window.
+            if (!SupportsWindowShells || Kind == PlaybackSurfaceKind.Wallpaper) return false;
+            EnsureWindow();
+            if (_window == IntPtr.Zero) return false;
+            _startupWindowHidden = true;
+            ShowWindow(_window, 0); // SW_HIDE
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        /// <summary>Reveals the window after the loading overlay has been painted.</summary>
+        public void ShowAfterStartup()
+        {
+#if UNITY_STANDALONE_WIN
+            if (!_startupWindowHidden) return;
+            _startupWindowHidden = false;
+            ShowWindow(_window, 5); // SW_SHOW
+            SetForegroundWindow(_window);
+            if (!_visible)
+            {
+                _visible = true;
+                if (VisibilityChanged != null) VisibilityChanged(true);
+            }
+#endif
+        }
+
         /// <summary>Forwarded to the wallpaper tray menu so it can label the pause toggle.</summary>
         public bool Paused
         {
@@ -98,6 +135,7 @@ namespace AIRoom.Unity
         private int _savedExStyle;
         private bool _stylesSaved;
         private bool _visible = true;
+        private bool _startupWindowHidden;
         private float _nextVisibilityCheck;
         private float _nextPositionSave;
         private Vector2 _pressPosition;
@@ -384,6 +422,14 @@ namespace AIRoom.Unity
             if (_window == IntPtr.Zero) return;
 
 #if UNITY_STANDALONE_WIN
+            // The engine may show the window again while the first frame is being prepared; keep it
+            // hidden until OnGUI reports that the loading layer has been painted.
+            if (_startupWindowHidden)
+            {
+                ShowWindow(_window, 0); // SW_HIDE
+                return;
+            }
+
             // A player that is minimized, on another virtual desktop or behind a window that covers
             // it completely has no observer (PRES-8, R-PERF-9). Partial occlusion still counts as
             // visible: the user can see part of the room.

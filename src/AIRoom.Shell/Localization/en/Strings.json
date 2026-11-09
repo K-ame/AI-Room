@@ -833,6 +833,7 @@
   "player.loading.character": "Loading character…",
   "player.loading.clips": "Loading animations…",
   "player.loading.audio": "Loading audio…",
+  "player.loading.enter": "Entering the room…",
   "player.loading.title": "Preparing the room",
   "player.hud.now": "Now",
   "player.hud.remaining": "Remaining",

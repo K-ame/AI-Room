@@ -833,6 +833,7 @@
   "player.loading.character": "キャラクターを読み込み中…",
   "player.loading.clips": "アニメーションを読み込み中…",
   "player.loading.audio": "オーディオを読み込み中…",
+  "player.loading.enter": "ルームに入室中…",
   "player.loading.title": "ルームを準備中",
   "player.hud.now": "現在",
   "player.hud.remaining": "残り",

@@ -833,6 +833,7 @@
   "player.loading.character": "캐릭터 불러오는 중…",
   "player.loading.clips": "애니메이션 불러오는 중…",
   "player.loading.audio": "오디오 불러오는 중…",
+  "player.loading.enter": "룸으로 들어가는 중…",
   "player.loading.title": "룸 준비 중",
   "player.hud.now": "지금",
   "player.hud.remaining": "남은 시간",
