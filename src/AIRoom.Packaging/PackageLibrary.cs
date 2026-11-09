@@ -66,6 +66,16 @@ namespace AIRoom.Packaging
 
         public LibraryEntry Install(string packagePath)
         {
+            return Install(packagePath, false);
+        }
+
+        /// <summary>
+        /// Installs a package. When the same id and version is already installed, a plain install fails
+        /// with <c>already_installed</c> (never a silent overwrite); <paramref name="replace"/> swaps in
+        /// the new copy and keeps the previous one until the index has been written.
+        /// </summary>
+        public LibraryEntry Install(string packagePath, bool replace)
+        {
             string packageFullPath = Path.GetFullPath(packagePath);
             using (var source = PackageReader.Open(packageFullPath))
             {
@@ -77,20 +87,32 @@ namespace AIRoom.Packaging
                 string id = manifest.Id;
                 string version = manifest.Version;
                 string target = Path.Combine(_root, id, version);
-                if (Directory.Exists(target))
+                if (Directory.Exists(target) && !replace)
                     throw new PackageException("already_installed", "package " + id + " " + version + " is already installed");
 
                 Directory.CreateDirectory(_root);
                 string staging = Path.Combine(_root, ".tmp-" + Guid.NewGuid().ToString("N"));
+                string previous = Path.Combine(_root, ".old-" + Guid.NewGuid().ToString("N"));
+                bool movedPrevious = false;
                 try
                 {
                     SafeExtractor.Extract(source, staging);
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    if (Directory.Exists(target))
+                    {
+                        Directory.Move(target, previous);
+                        movedPrevious = true;
+                    }
                     Directory.Move(staging, target);
                 }
                 catch (Exception ex)
                 {
                     SafeExtractor.DeleteQuietly(staging);
+                    if (movedPrevious && !Directory.Exists(target))
+                    {
+                        try { Directory.Move(previous, target); }
+                        catch (Exception) { }
+                    }
                     if (ex is PackageException) throw;
                     throw new PackageException("install_failed", "could not install the package: " + ex.Message, ex);
                 }
@@ -114,10 +136,16 @@ namespace AIRoom.Packaging
                 catch (Exception ex)
                 {
                     SafeExtractor.DeleteQuietly(target);
+                    if (movedPrevious)
+                    {
+                        try { Directory.Move(previous, target); }
+                        catch (Exception) { }
+                    }
                     if (ex is PackageException) throw;
                     throw new PackageException("install_failed", "could not update index.json: " + ex.Message, ex);
                 }
 
+                if (movedPrevious) SafeExtractor.DeleteQuietly(previous);
                 return entry;
             }
         }

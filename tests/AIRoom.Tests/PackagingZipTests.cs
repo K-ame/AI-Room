@@ -512,6 +512,46 @@ namespace AIRoom.Tests
         {
             return Encoding.UTF8.GetBytes(text);
         }
+
+        [Spec("PZ-LIB-04", "a duplicate id+version is never overwritten silently; replace swaps the copy (editor-ui 3.12)")]
+        public void LibraryReplaceDuplicate()
+        {
+            var dir = Temp.Dir();
+            try
+            {
+                var project = ProjectFx.Create();
+                var first = Path.Combine(dir, "first.airoom");
+                new PackageBuilder(ZipPkg.Json).Build(project.Dir, first);
+
+                var libraryRoot = Path.Combine(dir, "library");
+                var library = new PackageLibrary(libraryRoot, ZipPkg.Json, new ManualClock(T0));
+                library.Install(first);
+
+                var duplicate = Assert.Throws<PackageException>(() => library.Install(first));
+                Assert.Equal("already_installed", duplicate.Code);
+                Assert.Equal(1, library.List().Count);
+
+                project.Manifest.Title = "小工作室 改";
+                project.SaveManifest();
+                var second = Path.Combine(dir, "second.airoom");
+                new PackageBuilder(ZipPkg.Json).Build(project.Dir, second);
+                var replaced = library.Install(second, true);
+
+                Assert.Equal("小工作室 改", replaced.Title);
+                Assert.Equal(1, library.List().Count);
+                string installed = File.ReadAllText(Path.Combine(libraryRoot, "studio-01", "1.0.0",
+                    ProjectFx.ManifestPath));
+                Assert.True(installed.Contains("小工作室 改"), "the replaced copy must come from the new package");
+                Assert.Equal(0, Directory.GetDirectories(libraryRoot, "*", SearchOption.TopDirectoryOnly)
+                    .Count(path => Path.GetFileName(path).StartsWith(".tmp", StringComparison.Ordinal) ||
+                                   Path.GetFileName(path).StartsWith(".old", StringComparison.Ordinal)),
+                    "replace must not leave staging or backup directories");
+            }
+            finally
+            {
+                Temp.Delete(dir);
+            }
+        }
     }
 
     internal sealed class TestZipItem
