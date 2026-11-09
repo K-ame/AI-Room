@@ -69,7 +69,8 @@ The distributed Windows app bundles a standalone Unity player; end users never i
 The editor closed loop and the Agent end-to-end path work on real projects: open a room, edit it, export it, install it, and play it on every surface — from the UI or from `airoom-edit` alone.
 
 - A real-agent acceptance run covers the installed player: the pause layer and the General, Runtime and Room settings pages.
-- The runtime line, the scene editor, the three presentation surfaces, the monitor wall, runtime and advanced graphics settings, the Agent authoring CLI and the end-to-end playback CLI are implemented and covered by 284 executable specs.
+- A full-device acceptance pass on the packaged build closes the `editor-ui.md` section 9 checklist: Home and the library on first run, the editor round trip, every playback surface, the four settings layers and the author settings page, import/export validation, and the real Agent end-to-end run.
+- The runtime line, the scene editor, the three presentation surfaces, the monitor wall, runtime and advanced graphics settings, the Agent authoring CLI and the end-to-end playback CLI are implemented and covered by 285 executable specs.
 
 
 ## Repository
