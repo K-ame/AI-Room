@@ -145,6 +145,9 @@ namespace AIRoom.Unity
         private Vector2 _lastClickPosition;
         private bool _pendingPetMove;
         private int _pendingFrame;
+        private bool _pendingWindowRestore;
+        private int _pendingWindowRestoreFrame;
+        private Vector2Int _pendingWindowSize;
         private Vector2Int _windowPositionBeforePet;
         private Vector2Int _windowSizeBeforePet;
         private bool _windowRectSaved;
@@ -243,8 +246,11 @@ namespace AIRoom.Unity
         /// </summary>
         public bool Apply(PlaybackSurfaceKind kind)
         {
+            _pendingWindowRestore = false;
             if (kind == PlaybackSurfaceKind.Wallpaper)
             {
+                // The wallpaper fills the desktop; remember the window the user comes back to.
+                if (Kind == PlaybackSurfaceKind.Window) SaveWindowRect();
                 if (TryEnterWallpaper())
                 {
                     Kind = PlaybackSurfaceKind.Wallpaper;
@@ -374,6 +380,9 @@ namespace AIRoom.Unity
                     // Restoring the frame style can leave Screen.SetResolution a no-op inside the
                     // same frame, so size the window through Win32 as well (the engine follows WM_SIZE).
                     ForceWindowSize(width, height);
+                    // Leaving the wallpaper leaves the window at desktop size; the engine applies its
+                    // own window management at the end of the frame, so re-apply the size once after.
+                    ScheduleWindowRestore(width, height);
                 }
                 else
                 {
@@ -445,7 +454,11 @@ namespace AIRoom.Unity
                 }
             }
 
-            if (!IsPet) return;
+            if (!IsPet)
+            {
+                ApplyPendingWindowRestore();
+                return;
+            }
 
             if (_pendingPetMove && Time.frameCount > _pendingFrame)
             {
@@ -523,19 +536,44 @@ namespace AIRoom.Unity
             PlayerPrefs.SetInt(PetYKey, rect.Top);
         }
 
+        /// <summary>
+        /// Remembers the ordinary window before it is replaced by the pet or wallpaper surface.
+        /// Sizes are client sizes: Screen.SetResolution and ForceWindowSize work in client units, and
+        /// the outer frame of a bordered window is larger than the pet's 420×280 by the caption and
+        /// border, so comparing outer sizes would miss a player that started straight into the pet.
+        /// </summary>
         private void SaveWindowRect()
         {
-            RECT rect;
-            if (!GetWindowRect(_window, out rect)) return;
-            int width = rect.Right - rect.Left;
-            int height = rect.Bottom - rect.Top;
+            if (_window == IntPtr.Zero) return;
             // The engine persists the last Screen.SetResolution, so a player started straight into
-            // the pet surface already reports the pet size. Saving it would make "expand" reopen
+            // the pet surface already renders at the pet size. Saving it would make "expand" reopen
             // the small window; fall back to the configured window size instead.
-            if (width == PetWidth && height == PetHeight) return;
-            _windowPositionBeforePet = new Vector2Int(rect.Left, rect.Top);
+            if (Screen.width == PetWidth && Screen.height == PetHeight) return;
+            RECT client;
+            if (!GetClientRect(_window, out client)) return;
+            int width = client.Right - client.Left;
+            int height = client.Bottom - client.Top;
+            if (width <= 0 || height <= 0) return;
+            RECT frame;
+            if (!GetWindowRect(_window, out frame)) return;
+            _windowPositionBeforePet = new Vector2Int(frame.Left, frame.Top);
             _windowSizeBeforePet = new Vector2Int(width, height);
             _windowRectSaved = true;
+        }
+
+        private void ScheduleWindowRestore(int width, int height)
+        {
+            _pendingWindowRestore = true;
+            _pendingWindowRestoreFrame = Time.frameCount + 2;
+            _pendingWindowSize = new Vector2Int(width, height);
+        }
+
+        private void ApplyPendingWindowRestore()
+        {
+            if (!_pendingWindowRestore || Time.frameCount <= _pendingWindowRestoreFrame) return;
+            _pendingWindowRestore = false;
+            ApplyBorderless(false);
+            ForceWindowSize(_pendingWindowSize.x, _pendingWindowSize.y);
         }
 
         private void MovePetToSavedPosition(bool scheduleFollowUp = true)
@@ -766,6 +804,8 @@ namespace AIRoom.Unity
         private static extern bool AdjustWindowRectEx(ref RECT rect, int style, bool menu, int exStyle);
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
         [DllImport("user32.dll")]
