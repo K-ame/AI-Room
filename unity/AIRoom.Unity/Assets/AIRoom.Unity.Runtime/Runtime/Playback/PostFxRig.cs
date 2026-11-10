@@ -35,10 +35,12 @@ namespace AIRoom.Unity
             var bloom = _profile.Add<Bloom>(true);
             // The reference glows: every practical (screens, window, floor lamp) throws a
             // wide, soft halo. A low threshold plus high scatter is what turns hard digital
-            // light into the liquid, photographic bloom the reference has.
-            bloom.intensity.Override(0.5f);
-            bloom.threshold.Override(0.9f);
-            bloom.scatter.Override(0.78f);
+            // light into the liquid, photographic bloom the reference has. Lowering the
+            // threshold past the walls' range is deliberate: the whole frame should carry a
+            // faint veil of light, not only the monitors.
+            bloom.intensity.Override(0.85f);
+            bloom.threshold.Override(0.7f);
+            bloom.scatter.Override(0.85f);
 
             // The reference was shot on a very wide lens and the room edges visibly bow.
             // The distortion is applied only to wide and medium shots; a portrait lens
@@ -57,18 +59,34 @@ namespace AIRoom.Unity
             // Soft, not crunchy: the reference lives in the midtones. Heavy contrast turns
             // the room into hard black shapes, which is exactly what made the earlier still
             // read as flat and digital instead of liquid.
-            color.contrast.Override(8f);
-            color.saturation.Override(2f);
-            color.colorFilter.Override(new Color(0.99f, 1.0f, 1.03f, 1f));
+            color.contrast.Override(2f);
+            color.saturation.Override(3f);
+            color.colorFilter.Override(new Color(0.97f, 0.99f, 1.05f, 1f));
+
+            // A filmic black lift. The reference never reaches true black: its darkest pixels
+            // sit around 7% grey because the print carries a haze, and that lifted toe is half
+            // of why the image reads soft instead of digital. The curve runs in linear space
+            // (URP grades before the sRGB encode), so these numbers are small: 0.0045 linear is
+            // the 7% sRGB toe. A larger first value fogs the whole frame grey.
+            var curves = _profile.Add<ColorCurves>(true);
+            curves.master.Override(new TextureCurve(new[]
+            {
+                new Keyframe(0f, 0.0045f),
+                new Keyframe(0.25f, 0.252f),
+                new Keyframe(0.6f, 0.60f),
+                new Keyframe(1f, 0.985f)
+            }, 0f, false, new Vector2(0f, 1f)));
 
             var balance = _profile.Add<WhiteBalance>(true);
-            balance.temperature.Override(-8f);
+            balance.temperature.Override(-6f);
             balance.tint.Override(1f);
 
             var split = _profile.Add<SplitToning>(true);
-            split.shadows.Override(new Color(0.20f, 0.27f, 0.45f, 1f));
-            split.highlights.Override(new Color(1f, 0.95f, 0.88f, 1f));
-            split.balance.Override(-5f);
+            // Steel and slate, not violet: at a stronger blue the walls drifted into lavender
+            // and the whole frame read as a colour filter rather than a night interior.
+            split.shadows.Override(new Color(0.20f, 0.25f, 0.33f, 1f));
+            split.highlights.Override(new Color(1f, 0.96f, 0.90f, 1f));
+            split.balance.Override(-8f);
 
             // ACES rolls highlights off instead of clipping them, which is what gives the
             // reference its soft, glowing screens and lamps rather than hard white panels.
@@ -76,8 +94,10 @@ namespace AIRoom.Unity
             tonemapping.mode.Override(TonemappingMode.ACES);
 
             var vignette = _profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.3f);
-            vignette.smoothness.Override(0.65f);
+            // Gentle: a heavy vignette crushed the corners to pure black and made the frame
+            // read as a game HUD rather than a photographed room.
+            vignette.intensity.Override(0.16f);
+            vignette.smoothness.Override(0.72f);
             vignette.color.Override(new Color(0.012f, 0.017f, 0.035f, 1f));
 
             // A whisper of chromatic fringing and grain: imperceptible on its own, but it
