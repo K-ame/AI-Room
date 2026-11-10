@@ -4,6 +4,9 @@ Shader "AIRoom/Toon"
     {
         [MainTexture] _BaseMap ("Base Map", 2D) = "white" {}
         [MainColor] _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
+        _BumpMap ("Normal Map", 2D) = "bump" {}
+        _BumpScale ("Normal Scale", Float) = 1
+        _EmissionMap ("Emission Map", 2D) = "white" {}
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
 
         [HideInInspector] _CullMode ("Cull Mode", Float) = 2
@@ -90,18 +93,34 @@ Shader "AIRoom/Toon"
                 output.positionCS = positionInputs.positionCS;
                 output.positionWS = positionInputs.positionWS;
                 output.normalWS = normalInputs.normalWS;
-                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                // Raw UVs. Each map applies its own transform in the fragment stage; baking
+                // _BaseMap_ST here would double-transform normal and emission maps.
+                output.uv = input.uv;
                 output.shadowCoord = GetShadowCoord(positionInputs);
                 output.fogFactor = ComputeFogFactor(positionInputs.positionCS.z);
                 return output;
             }
 
-            float3 ToonDiffuse(float3 albedo, float3 normalWS, float3 lightDirection, float3 lightColor, float attenuation)
+            float3 ToonDiffuseMain(float3 albedo, float3 normalWS, float3 lightDirection,
+                float3 lightColor, float shadowAttenuation)
             {
                 float ndl = saturate(dot(normalWS, lightDirection));
                 float ramp = smoothstep(_ShadowThreshold - _ShadowSoftness, _ShadowThreshold + _ShadowSoftness, ndl);
-                float3 shadowed = albedo * _ShadowColor.rgb;
-                return lerp(shadowed, albedo, ramp) * lightColor * attenuation;
+                // Shadow attenuation selects the tint instead of multiplying to black.
+                // A room lit this way keeps readable blue-violet shadows, which is the
+                // reference look; the old multiply left nothing but ambient.
+                float lit = ramp * shadowAttenuation;
+                float3 shade = lerp(_ShadowColor.rgb, float3(1.0, 1.0, 1.0), lit);
+                return albedo * shade * lightColor;
+            }
+
+            float3 SmoothDiffuse(float3 albedo, float3 normalWS, float3 lightDirection,
+                float3 lightColor, float attenuation)
+            {
+                // Practicals keep their physical falloff. Quantising every point light in a
+                // furnished room paints concentric bands on the walls instead of pools of light.
+                float ndl = saturate(dot(normalWS, lightDirection));
+                return albedo * ndl * lightColor * attenuation;
             }
 
             float3 ToonSpecular(float3 normalWS, float3 viewDirection, float3 lightDirection, float3 lightColor, float attenuation)
@@ -112,11 +131,37 @@ Shader "AIRoom/Toon"
                 return _SpecColor.rgb * hard * _SpecIntensity * lightColor * attenuation;
             }
 
+            // Tangent-free normal mapping: derivative TBN. Imported glTF meshes do not
+            // always carry tangents, and a missing tangent attribute would bias the map.
+            float3 ApplyNormalMap(float3 normalWS, float3 positionWS, float2 uv, float3 normalTS)
+            {
+                float3 dp1 = ddx(positionWS);
+                float3 dp2 = ddy(positionWS);
+                float2 duv1 = ddx(uv);
+                float2 duv2 = ddy(uv);
+
+                float3 dp2perp = cross(dp2, normalWS);
+                float3 dp1perp = cross(normalWS, dp1);
+                float3 tangent = dp2perp * duv1.x + dp1perp * duv1.y;
+                float3 bitangent = dp2perp * duv2.x + dp1perp * duv2.y;
+
+                float invmax = rsqrt(max(dot(tangent, tangent), dot(bitangent, bitangent)));
+                return normalize(mul(normalTS, float3x3(tangent * invmax, bitangent * invmax, normalWS)));
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
-                float3 normalWS = normalize(input.normalWS);
+                float3 geometricNormalWS = normalize(input.normalWS);
+                float2 baseUv = TRANSFORM_TEX(input.uv, _BaseMap);
+                float2 bumpUv = TRANSFORM_TEX(input.uv, _BumpMap);
+                float2 emissionUv = TRANSFORM_TEX(input.uv, _EmissionMap);
+                float3 normalTS = UnpackNormalScale(
+                    SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, bumpUv), _BumpScale);
+                float3 normalWS = ApplyNormalMap(geometricNormalWS, input.positionWS, bumpUv, normalTS);
                 float3 viewDirection = normalize(_WorldSpaceCameraPos.xyz - input.positionWS);
-                float4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                float4 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, baseUv) * _BaseColor;
+                float3 emissionMap = SAMPLE_TEXTURE2D(
+                    _EmissionMap, sampler_EmissionMap, emissionUv).rgb;
                 #if defined(_ALPHATEST_ON)
                     clip(albedo.a - _Cutoff);
                 #endif
@@ -127,9 +172,10 @@ Shader "AIRoom/Toon"
                 float3 color = ambient;
 
                 Light mainLight = GetMainLight(input.shadowCoord);
-                float mainAttenuation = mainLight.distanceAttenuation * mainLight.shadowAttenuation;
-                color += ToonDiffuse(albedo.rgb, normalWS, mainLight.direction, mainLight.color, mainAttenuation);
-                color += ToonSpecular(normalWS, viewDirection, mainLight.direction, mainLight.color, mainAttenuation);
+                color += ToonDiffuseMain(albedo.rgb, normalWS, mainLight.direction,
+                    mainLight.color * mainLight.distanceAttenuation, mainLight.shadowAttenuation);
+                color += ToonSpecular(normalWS, viewDirection, mainLight.direction, mainLight.color,
+                    mainLight.distanceAttenuation * mainLight.shadowAttenuation);
 
                 #if defined(_ADDITIONAL_LIGHTS)
                 uint lightCount = GetAdditionalLightsCount();
@@ -137,14 +183,13 @@ Shader "AIRoom/Toon"
                 {
                     Light light = GetAdditionalLight(index, input.positionWS);
                     float attenuation = light.distanceAttenuation * light.shadowAttenuation;
-                    color += ToonDiffuse(albedo.rgb, normalWS, light.direction, light.color, attenuation);
-                    color += ToonSpecular(normalWS, viewDirection, light.direction, light.color, attenuation);
+                    color += SmoothDiffuse(albedo.rgb, normalWS, light.direction, light.color, attenuation);
                 }
                 #endif
 
                 float rim = pow(1.0 - saturate(dot(normalWS, viewDirection)), _RimPower);
                 color += _RimColor.rgb * rim * _RimIntensity;
-                color += _EmissionColor.rgb * _EmissionIntensity;
+                color += emissionMap * _EmissionColor.rgb * _EmissionIntensity;
                 color = MixFog(color, input.fogFactor);
                 return half4(color, albedo.a);
             }

@@ -96,9 +96,9 @@
 
 - 材质按资产声明选择，加载后不做统一替换（ADR-0026）：
   - VRM 0.x `VRM/MToon` 与 VRM 1.0 `VRMC_materials_mtoon` → `AIRoom/MToonURP`；主色/暗色、明暗分界、接收阴影率、边缘光、MatCap、自发光、描边、Alpha/Cull 与 UV 动画等 MToon 参数全部逐材质保留。VRM 1.0 的 shadingShift/toony 按 MToon10 的 ramp 窗口换算，描边宽度按米制缩放，MatCap/rim 合成、描边宽度贴图 G 通道与 UV 动画遮罩 B 通道按 1.0 语义切换。
-  - glTF PBR → glTFast 的 URP PBR，不转换为 toon。
+  - glTF PBR → glTFast 的 URP PBR；场景带 `look` 块时，按作者声明转换为 `AIRoom/Toon`，保留基色、贴图、法线、发光、alpha 裁剪与剔除模式（`look-profiles.md` §2.1）。
   - 未标注的 glTF unlit → `UniGLTF/UniUnlit`，保持原样。
-- Look 只作为展示房间与 `ToonShowcase` 的灯光/后处理配方，不写入 avatar 材质，也不覆盖逐材质的基色、贴图与发光；字段与语义见 `look-profiles.md`。
+- Look 写入场景导入材质时只改着色模型，不覆盖逐材质基色、贴图与发光；avatar 材质任何情况下都不写入。字段与语义见 `look-profiles.md`。
 - MToon 描边跟随资产设置（世界/屏幕宽度模式与颜色模式）。`AIRoom/Toon` 展示材质的描边使用反向外壳、宽度为世界单位米；硬法线立方体在棱角处可能断开，这是已知限制。
 - 灯光与环境来自 `scene.airoom.json`：最多 32 盏非环境灯；环境色、雾、曝光映射到 URP；不做实时 GI。
 - 后处理只用 URP Volume（Bloom、Color Adjustments、Tonemapping）；禁止自定义后处理栈。
@@ -194,7 +194,7 @@ Shell 以 ≤ 60 Hz 节流发送 `camera`，读回最多 30 Hz；`reload` 去抖
 - URP 资产、URP 场景、Linear 色彩空间；
 - `AIRoom/Toon` 前向/描边/阴影/深度通道；
 - `AIRoom/MToonURP`：VRM 0.x MToon 与 VRM 1.0 / MToon10 逐材质参数、URP 主光/附加光/阴影/MatCap/描边/Alpha/Cull/UV 动画，五个 pass 共用参数 CBUFFER；
-- Avatar 按 GLB JSON 中的 `VRM` / `VRMC_vrm` 扩展分流到对应 UniVRM 导入器；两种 MToon 均经 `AirRoomVrmMaterialGenerator` / `AirRoomVrm10MaterialGenerator` 直建材质，房间 glTF 保持原生 PBR，二者不互相转换（ADR-0026）。VRM 1.0 导入器固定关闭内嵌动画，1.0 Avatar 自带动画 clip 不导入；
+- Avatar 按 GLB JSON 中的 `VRM` / `VRMC_vrm` 扩展分流到对应 UniVRM 导入器；两种 MToon 均经 `AirRoomVrmMaterialGenerator` / `AirRoomVrm10MaterialGenerator` 直建材质，房间 glTF 默认保持原生 PBR，仅在场景显式声明 `look` 时转换为 `AIRoom/Toon`；avatar 材质永不参与转换（ADR-0026）。VRM 1.0 导入器固定关闭内嵌动画，1.0 Avatar 自带动画 clip 不导入；
 - 三套 Look JSON 与运行时切换（仅展示房间/`ToonShowcase`）；
 - 程序化 toon 展示房间、轨道相机、后处理；
 - 批处理渲染截图与 Windows Player 构建；

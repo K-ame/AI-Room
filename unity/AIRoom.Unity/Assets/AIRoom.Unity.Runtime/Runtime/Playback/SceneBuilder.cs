@@ -22,6 +22,8 @@ namespace AIRoom.Unity
         public readonly List<string> Warnings = new List<string>();
         public int ImportedAssets;
         public int Proxies;
+        /// <summary>Imported material slots replaced by the scene look's toon shader.</summary>
+        public int ToonMaterials;
     }
 
     /// <summary>
@@ -117,6 +119,12 @@ namespace AIRoom.Unity
 
                     template.Loaded = true;
                     result.ImportedAssets++;
+                    if (_package.Scene.Look != null)
+                    {
+                        result.ToonMaterials += SceneToonMaterials.Apply(
+                            template.Root, _package.Scene.Look, _package.Scene.Environment,
+                            result.Warnings);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -268,7 +276,19 @@ namespace AIRoom.Unity
                 if (material.HasProperty("_EmissionColor"))
                 {
                     material.EnableKeyword("_EMISSION");
-                    material.SetColor("_EmissionColor", ColorUtil.ToLinear(emissive) * intensity);
+                    Color linear = ColorUtil.ToLinear(emissive);
+                    // The toon shader keeps colour and strength in separate properties;
+                    // URP Lit expects the strength folded into the HDR colour.
+                    if (material.HasProperty("_EmissionIntensity"))
+                    {
+                        material.SetColor("_EmissionColor", linear);
+                        material.SetFloat("_EmissionIntensity",
+                            over.EmissiveIntensity.HasValue ? over.EmissiveIntensity.Value : 1f);
+                    }
+                    else
+                    {
+                        material.SetColor("_EmissionColor", linear * intensity);
+                    }
                 }
             }
             if (over.Roughness.HasValue && material.HasProperty("_Smoothness"))

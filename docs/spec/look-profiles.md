@@ -1,8 +1,13 @@
 # Look 参数规格（v0.1 目标，规范性文档）
 
-依据：ADR-0014。实现：`unity/AIRoom.Unity/Assets/AIRoom.Unity.Runtime/Runtime/LookProfile.cs`、`ToonLookApplier.cs`、`Shaders/AIRoomToon.shader`；内置预设位于 `Assets/AIRoom.Unity.Runtime/Resources/Looks/`。
+依据：ADR-0014。实现：`unity/AIRoom.Unity/Assets/AIRoom.Unity.Runtime/Runtime/LookProfile.cs`、`ToonLookApplier.cs`、`SceneToonMaterials.cs`、`Shaders/AIRoomToon.shader`；内置预设位于 `Assets/AIRoom.Unity.Runtime/Resources/Looks/`。
 
-Look 是展示房间与 `ToonShowcase` 的灯光/后处理配方，不是播放端对全部材质的全局覆盖。播放时角色按 VRM 自带的 MToon 参数渲染、房间按 glTF PBR 渲染，Look 不参与（ADR-0026）。同一份展示场景换一组 Look 参数，就得到另一套三渲二气质；作者不需要改材质或写 shader。
+Look 有两处入口：
+
+- **展示房间 / `ToonShowcase` 的预设**：独立 JSON 文件，只提供灯光/后处理配方，不参与播放。
+- **播放端场景的 `look` 块**：写在 `scene.airoom.json` 顶层，作者显式声明时，播放器把该场景导入的 glTF PBR 材质转换为 `AIRoom/Toon`，保留基色、贴图、法线、发光与 alpha 裁剪。这是三渲二房间的唯一开关：场景不写 `look` 时，房间仍按 glTF PBR 渲染。avatar 的 MToon 材质任何情况下都不转换（ADR-0026）。
+
+同一份展示场景换一组 Look 参数，就得到另一套三渲二气质；作者不需要改材质或写 shader。
 
 ## 1. 文件与加载
 
@@ -33,9 +38,34 @@ Look 是展示房间与 `ToonShowcase` 的灯光/后处理配方，不是播放�
 | `ambientColor` | color | — | `#FFFFFF` | 环境补光颜色 |
 | `ambientIntensity` | float | `[0, 4]` | `0.35` | 环境补光强度 |
 
+## 2.1 场景内嵌 look
+
+`scene.airoom.json` 可选的顶层 `look` 块使用与场景文档一致的 snake_case 字段，含义和取值范围与 §2 相同：
+
+```json
+"look": {
+  "shadow_color": "#98a2cc",
+  "shadow_threshold": 0.38,
+  "shadow_softness": 0.12,
+  "rim_intensity": 0.0,
+  "spec_intensity": 0.0,
+  "outline_width": 0.0,
+  "ambient_color": "#7c8499",
+  "ambient_intensity": 0.75
+}
+```
+
+- 字段名：`shadow_color`、`shadow_threshold`、`shadow_softness`、`rim_color`、`rim_power`、`rim_intensity`、`spec_color`、`spec_intensity`、`spec_threshold`、`spec_softness`、`spec_power`、`outline_color`、`outline_width`、`ambient_color`、`ambient_intensity`。
+- 缺失字段取 `LookProfile` 的默认值；颜色必须是 `#RRGGBB`。
+- 取值越界或颜色非法时记录 `look_invalid`，该字段回退到默认值。场景仍可播放。
+- `ambient_color`/`ambient_intensity` 缺省时沿用 `environment.ambient_color`/`environment.ambient_intensity`（按 sRGB 转线性后使用）。
+- 转换只替换渲染器材质，不改实例层级、变换、包围盒或语义对象。
+- 透明队列材质（`renderQueue >= 3000`）保持导入 shader，避免玻璃、贴花变成黑片。
+- 描边默认关闭：房间几何多为硬表面，世界空间外扩会在棱角处断开（§5）。
+
 ## 3. 着色语义
 
-- **漫反射**：`ndl = saturate(dot(N, L))`，`ramp = smoothstep(threshold - softness, threshold + softness, ndl)`，颜色在 `albedo * shadowColor` 与 `albedo` 之间按 `ramp` 插值，再乘灯光颜色与衰减。主光与每盏附加光各自走同一条 ramp。
+- **漫反射**：`ndl = saturate(dot(N, L))`，`ramp = smoothstep(threshold - softness, threshold + softness, ndl)`，颜色在 `albedo * shadowColor` 与 `albedo` 之间按 `ramp` 插值，再乘灯光颜色与衰减。主光走这条 ramp；附加光走平滑 Lambert。多个点光各自量化会在墙面画出同心色带，室内场景尤其明显。
 - **高光**：`highlight = pow(saturate(dot(N, H)), specPower)`，再取 `smoothstep(specThreshold - specSoftness, specThreshold + specSoftness, highlight)`。`specPower` 把高光收成小块；不设上限时，平板会整面反光。不是 GGX。
 - **边缘光**：`pow(1 - saturate(dot(N, V)), rimPower) * rimIntensity`，与灯光无关。
 - **描边**：反向外壳，沿世界空间法线外扩 `outlineWidth` 米，`Cull Front`。宽度是世界单位，不随距离保持屏幕像素恒定。
@@ -54,7 +84,7 @@ Look 是展示房间与 `ToonShowcase` 的灯光/后处理配方，不是播放�
 | R-LOOK-5 | 描边宽度是世界单位；不得声称屏幕像素恒定宽度 |
 | R-LOOK-6 | 内置预设至少覆盖暖色室内、冷色夜景、柔和晨光三种气质 |
 | R-LOOK-7 | 运行时切换不得每帧重新读取 JSON 或分配新材质 |
-| R-LOOK-8 | Look 不得覆盖播放端 avatar 的 MToon 材质或房间的 PBR 材质；逐材质风格只能在资产/材质层设置（ADR-0026） |
+| R-LOOK-8 | Look 不得覆盖播放端 avatar 的 MToon 材质；房间只有在场景显式声明 `look` 时才转换为 `AIRoom/Toon`，未声明时保持 glTF PBR（ADR-0026） |
 
 ## 5. 非目标
 

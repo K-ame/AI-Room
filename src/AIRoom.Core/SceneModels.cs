@@ -18,8 +18,37 @@ namespace AIRoom.Core
     {
         public string Schema { get; set; }
         public SceneEnvironment Environment { get; set; }
+        /// <summary>
+        /// Optional cel-shading pass for imported scene materials. Null keeps the glTF PBR
+        /// materials untouched; a present block converts every scene material to the toon
+        /// shader while preserving its base texture and colour.
+        /// </summary>
+        public SceneLook Look { get; set; }
         public List<SceneInstance> Instances { get; set; } = new List<SceneInstance>();
         public List<SceneLight> Lights { get; set; } = new List<SceneLight>();
+    }
+
+    /// <summary>
+    /// Scene-wide toon look. The values mirror the runtime LookProfile (snake_case in JSON).
+    /// Colours are sRGB #RRGGBB.
+    /// </summary>
+    public class SceneLook
+    {
+        public string ShadowColor { get; set; }
+        public float? ShadowThreshold { get; set; }
+        public float? ShadowSoftness { get; set; }
+        public string RimColor { get; set; }
+        public float? RimPower { get; set; }
+        public float? RimIntensity { get; set; }
+        public string SpecColor { get; set; }
+        public float? SpecIntensity { get; set; }
+        public float? SpecThreshold { get; set; }
+        public float? SpecSoftness { get; set; }
+        public float? SpecPower { get; set; }
+        public string OutlineColor { get; set; }
+        public float? OutlineWidth { get; set; }
+        public string AmbientColor { get; set; }
+        public float? AmbientIntensity { get; set; }
     }
 
     public class SceneEnvironment
@@ -237,6 +266,7 @@ namespace AIRoom.Core
         public const string TooManyLights = "too_many_lights";
         public const string AmbientDuplicate = "ambient_duplicate";
         public const string EnvironmentInvalid = "environment_invalid";
+        public const string LookInvalid = "look_invalid";
         public const string RoleInvalid = "role_invalid";
         public const string MissingSceneInstance = "missing_scene_instance";
         public const string HiddenInstanceReferenced = "hidden_instance_referenced";

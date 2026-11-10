@@ -26,6 +26,7 @@ namespace AIRoom.Unity.Editor
             EnsureProxyMaterial();
             EnsureEmissiveMaterial();
             EnsureGltfShaders();
+            EnsureWindowsGraphicsApi();
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.defaultScreenWidth = 1280;
@@ -59,6 +60,19 @@ namespace AIRoom.Unity.Editor
 
             Debug.Log("AIRoom Player built: " + output + " size=" + summary.totalSize + " bytes");
             if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        /// <summary>
+        /// Pins Windows players to D3D11. Unity 6000.3.28f1's D3D12 backend crashes in
+        /// D3D12Core.dll (0xc0000005) while tearing down the device on quit: the capture is
+        /// written, the window closes, then Windows reports an application error. D3D11 quits
+        /// cleanly, and nothing in the player needs a D3D12-only feature.
+        /// </summary>
+        private static void EnsureWindowsGraphicsApi()
+        {
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,
+                new[] { GraphicsDeviceType.Direct3D11 });
         }
 
         private static void EnsurePlaybackScene()

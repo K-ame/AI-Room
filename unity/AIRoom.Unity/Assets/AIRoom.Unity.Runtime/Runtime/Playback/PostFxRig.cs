@@ -17,6 +17,7 @@ namespace AIRoom.Unity
         private GameObject _root;
         private VolumeProfile _profile;
         private DepthOfField _depthOfField;
+        private LensDistortion _lensDistortion;
         private Func<Vector3> _focusPoint;
 
         public void Build(SceneDefinition scene, Transform parent)
@@ -32,35 +33,62 @@ namespace AIRoom.Unity
             _profile.name = "AIRoom Post FX";
 
             var bloom = _profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.18f);
-            bloom.threshold.Override(1.5f);
-            bloom.scatter.Override(0.55f);
+            // The reference glows: every practical (screens, window, floor lamp) throws a
+            // wide, soft halo. A low threshold plus high scatter is what turns hard digital
+            // light into the liquid, photographic bloom the reference has.
+            bloom.intensity.Override(0.5f);
+            bloom.threshold.Override(0.9f);
+            bloom.scatter.Override(0.78f);
+
+            // The reference was shot on a very wide lens and the room edges visibly bow.
+            // The distortion is applied only to wide and medium shots; a portrait lens
+            // does not bend like this and closeups would suffer.
+            _lensDistortion = _profile.Add<LensDistortion>(true);
+            _lensDistortion.intensity.Override(0f);
+            _lensDistortion.scale.Override(1f);
+            _lensDistortion.xMultiplier.Override(1f);
+            _lensDistortion.yMultiplier.Override(1f);
 
             var color = _profile.Add<ColorAdjustments>(true);
             float exposure = 1f;
             if (scene != null && scene.Environment != null && scene.Environment.Exposure.HasValue)
                 exposure = scene.Environment.Exposure.Value;
             color.postExposure.Override(Mathf.Log(Mathf.Max(0.01f, exposure), 2f));
-            color.contrast.Override(20f);
-            color.saturation.Override(10f);
-            color.colorFilter.Override(new Color(1f, 0.99f, 1.01f, 1f));
+            // Soft, not crunchy: the reference lives in the midtones. Heavy contrast turns
+            // the room into hard black shapes, which is exactly what made the earlier still
+            // read as flat and digital instead of liquid.
+            color.contrast.Override(8f);
+            color.saturation.Override(2f);
+            color.colorFilter.Override(new Color(0.99f, 1.0f, 1.03f, 1f));
 
             var balance = _profile.Add<WhiteBalance>(true);
-            balance.temperature.Override(-6f);
-            balance.tint.Override(2f);
+            balance.temperature.Override(-8f);
+            balance.tint.Override(1f);
 
             var split = _profile.Add<SplitToning>(true);
-            split.shadows.Override(new Color(0.26f, 0.32f, 0.48f, 1f));
-            split.highlights.Override(new Color(1f, 0.92f, 0.84f, 1f));
-            split.balance.Override(0f);
+            split.shadows.Override(new Color(0.20f, 0.27f, 0.45f, 1f));
+            split.highlights.Override(new Color(1f, 0.95f, 0.88f, 1f));
+            split.balance.Override(-5f);
 
+            // ACES rolls highlights off instead of clipping them, which is what gives the
+            // reference its soft, glowing screens and lamps rather than hard white panels.
             var tonemapping = _profile.Add<Tonemapping>(true);
-            tonemapping.mode.Override(TonemappingMode.Neutral);
+            tonemapping.mode.Override(TonemappingMode.ACES);
 
             var vignette = _profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.28f);
-            vignette.smoothness.Override(0.55f);
-            vignette.color.Override(new Color(0.008f, 0.012f, 0.03f, 1f));
+            vignette.intensity.Override(0.3f);
+            vignette.smoothness.Override(0.65f);
+            vignette.color.Override(new Color(0.012f, 0.017f, 0.035f, 1f));
+
+            // A whisper of chromatic fringing and grain: imperceptible on its own, but it
+            // removes the pin-sharp CG edge and lets the frame sit like photographed film.
+            var chroma = _profile.Add<ChromaticAberration>(true);
+            chroma.intensity.Override(0.06f);
+
+            var grain = _profile.Add<FilmGrain>(true);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.12f);
+            grain.response.Override(0.75f);
 
             _depthOfField = _profile.Add<DepthOfField>(true);
             _depthOfField.mode.Override(DepthOfFieldMode.Off);
@@ -108,6 +136,16 @@ namespace AIRoom.Unity
                 Mathf.Max(0.1f, Vector3.Distance(camera.transform.position, target));
         }
 
+        /// <summary>
+        /// Applies the wide-angle barrel bow that the reference photography has. Wide and
+        /// medium room shots get a gentle amount; closeups are left geometrically clean.
+        /// </summary>
+        public void SetWideLens(bool wide)
+        {
+            if (_lensDistortion == null) return;
+            _lensDistortion.intensity.Override(wide ? 0.16f : 0f);
+        }
+
         /// <summary>Focus distance in metres currently applied, for capture diagnostics.</summary>
         public float FocusDistance
         {
@@ -121,6 +159,7 @@ namespace AIRoom.Unity
             _root = null;
             _profile = null;
             _depthOfField = null;
+            _lensDistortion = null;
             _focusPoint = null;
         }
     }

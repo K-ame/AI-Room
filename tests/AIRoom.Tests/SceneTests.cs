@@ -372,6 +372,47 @@ namespace AIRoom.Tests
             AssertHas(Validate(ambient), SceneIssueCodes.EnvironmentInvalid);
         }
 
+        [Spec("SC-09", "optional scene look is range checked and never blocks playback")]
+        public void LookRanges()
+        {
+            var none = Scene();
+            AssertHasNot(Validate(none), SceneIssueCodes.LookInvalid);
+
+            var valid = Scene();
+            valid.Look = new SceneLook
+            {
+                ShadowColor = "#98a2cc",
+                ShadowThreshold = 0.38f,
+                ShadowSoftness = 0.12f,
+                RimIntensity = 0f,
+                SpecIntensity = 0f,
+                OutlineWidth = 0f,
+                AmbientColor = "#7c8499",
+                AmbientIntensity = 0.75f
+            };
+            AssertHasNot(Validate(valid), SceneIssueCodes.LookInvalid);
+
+            var cases = new List<SceneLook>
+            {
+                new SceneLook { ShadowColor = "blue" },
+                new SceneLook { ShadowThreshold = 1.5f },
+                new SceneLook { ShadowSoftness = 0.6f },
+                new SceneLook { RimPower = 0f },
+                new SceneLook { SpecSoftness = 0.5f },
+                new SceneLook { SpecPower = 0f },
+                new SceneLook { OutlineWidth = 1f },
+                new SceneLook { AmbientIntensity = -1f }
+            };
+            for (int i = 0; i < cases.Count; i++)
+            {
+                var scene = Scene();
+                scene.Look = cases[i];
+                var issues = Validate(scene);
+                Assert.True(Has(issues, SceneIssueCodes.LookInvalid),
+                    "case " + i + " was accepted; got " + Dump(issues));
+            }
+        }
+
         [Spec("SC-08", "the reference project sample validates against its assets")]
         public void ReferenceSample()
         {

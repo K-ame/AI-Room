@@ -8,6 +8,9 @@
 // Must stay identical in every pass for SRP Batcher compatibility.
 CBUFFER_START(UnityPerMaterial)
 float4 _BaseMap_ST;
+float4 _BumpMap_ST;
+float4 _EmissionMap_ST;
+float _BumpScale;
 float4 _BaseColor;
 float _Cutoff;
 float4 _ShadowColor;

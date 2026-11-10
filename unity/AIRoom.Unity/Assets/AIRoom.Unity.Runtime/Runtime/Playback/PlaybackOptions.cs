@@ -46,6 +46,14 @@ namespace AIRoom.Unity
         /// <summary>UI language passed by the shell; empty follows the OS UI language.</summary>
         public string Language;
         public string CapturePath;
+        /// <summary>
+        /// Diagnostic animation render: writes <c>CaptureDirectory/frame_0000.png</c> … at a fixed
+        /// step instead of a single still. Time is driven by the capture frame rate, so the
+        /// resulting sequence plays back at the correct speed no matter how slow PNG encoding is.
+        /// </summary>
+        public string CaptureDirectory;
+        public int CaptureFps = 30;
+        public int CaptureFrames = 120;
         public float CaptureDelay = 2f;
         public string AutoPauseAt;
         /// <summary>Diagnostics: opens a pause-layer settings page at startup (common/runtime/room).</summary>
@@ -138,6 +146,9 @@ namespace AIRoom.Unity
                     case "title": options.Title = Value(args, ref i, inline); break;
                     case "language": options.Language = Value(args, ref i, inline); break;
                     case "capture": options.CapturePath = Value(args, ref i, inline); break;
+                    case "capture-dir": options.CaptureDirectory = Value(args, ref i, inline); break;
+                    case "capture-fps": options.CaptureFps = ParseInt(Value(args, ref i, inline)); break;
+                    case "capture-frames": options.CaptureFrames = ParseInt(Value(args, ref i, inline)); break;
                     case "capture-delay": options.CaptureDelay = ParseFloat(Value(args, ref i, inline), 2f); break;
                     case "auto-pause": options.AutoPauseAt = Value(args, ref i, inline); break;
                     case "open-settings": options.OpenSettings = Value(args, ref i, inline); break;

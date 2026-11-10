@@ -33,6 +33,7 @@ namespace AIRoom.Core
                 Error(issues, SceneIssueCodes.SchemaUnsupported, null, "不支持的场景 schema: " + scene.Schema);
 
             ValidateEnvironment(scene.Environment, availableAssets, issues);
+            ValidateLook(scene.Look, issues);
             var instances = ValidateInstances(scene, availableAssets, issues);
             ValidateLights(scene, issues);
             if (room != null) ValidateReferences(room, instances, issues);
@@ -77,6 +78,59 @@ namespace AIRoom.Core
             if (environment.Exposure.HasValue
                 && (!IsFinite(environment.Exposure.Value) || environment.Exposure.Value < 0.1f || environment.Exposure.Value > 8f))
                 Error(issues, SceneIssueCodes.EnvironmentInvalid, "environment.exposure", "曝光必须在 [0.1, 8]");
+        }
+
+        // ---- look -----------------------------------------------------------
+
+        private static void ValidateLook(SceneLook look, List<SceneIssue> issues)
+        {
+            if (look == null) return;
+
+            CheckColor(issues, "look.shadow_color", look.ShadowColor);
+            CheckColor(issues, "look.rim_color", look.RimColor);
+            CheckColor(issues, "look.spec_color", look.SpecColor);
+            CheckColor(issues, "look.outline_color", look.OutlineColor);
+            CheckColor(issues, "look.ambient_color", look.AmbientColor);
+
+            CheckUnit(issues, "look.shadow_threshold", look.ShadowThreshold);
+            CheckUnit(issues, "look.spec_threshold", look.SpecThreshold);
+            // Outlines are metres (R-LOOK-5); 5 cm is the authored maximum, not 1 m.
+            CheckRange(issues, "look.outline_width", look.OutlineWidth, 0f, 0.05f);
+
+            CheckRange(issues, "look.shadow_softness", look.ShadowSoftness, 0.001f, 0.5f);
+            CheckRange(issues, "look.spec_softness", look.SpecSoftness, 0.001f, 0.2f);
+            CheckRange(issues, "look.rim_power", look.RimPower, 0.5f, 16f);
+            CheckRange(issues, "look.spec_power", look.SpecPower, 1f, 256f);
+
+            CheckNonNegative(issues, "look.rim_intensity", look.RimIntensity);
+            CheckNonNegative(issues, "look.spec_intensity", look.SpecIntensity);
+            CheckNonNegative(issues, "look.ambient_intensity", look.AmbientIntensity);
+        }
+
+        private static void CheckColor(List<SceneIssue> issues, string path, string value)
+        {
+            if (value != null && !IsColor(value))
+                Error(issues, SceneIssueCodes.LookInvalid, path, "颜色必须是 #RRGGBB");
+        }
+
+        private static void CheckUnit(List<SceneIssue> issues, string path, float? value)
+        {
+            if (value.HasValue && !IsUnit(value.Value))
+                Error(issues, SceneIssueCodes.LookInvalid, path, "值必须在 [0, 1]");
+        }
+
+        private static void CheckRange(List<SceneIssue> issues, string path, float? value, float min, float max)
+        {
+            if (value.HasValue && (!IsFinite(value.Value) || value.Value < min || value.Value > max))
+                Error(issues, SceneIssueCodes.LookInvalid, path,
+                    "值必须在 [" + min.ToString(CultureInfo.InvariantCulture) + ", " +
+                    max.ToString(CultureInfo.InvariantCulture) + "]");
+        }
+
+        private static void CheckNonNegative(List<SceneIssue> issues, string path, float? value)
+        {
+            if (value.HasValue && !IsNonNegative(value.Value))
+                Error(issues, SceneIssueCodes.LookInvalid, path, "值必须是非负有限数");
         }
 
         // ---- instances ------------------------------------------------------

@@ -116,6 +116,10 @@ namespace AIRoom.Unity
         private bool _autoPauseDone;
         private bool _autoResumeDone;
         private bool _captureStarted;
+        /// <summary>A frame-sequence render is running: presentation gates are bypassed and every
+        /// frame advances by exactly <see cref="_captureFixedDelta"/>.</summary>
+        private bool _captureSequenceRunning;
+        private float _captureFixedDelta = 1f / 30f;
         private bool _observerReported;
         private bool _hovering = true;
         private bool _surfaceVisible = true;
@@ -663,8 +667,12 @@ namespace AIRoom.Unity
         {
             UpdateStartupReveal();
             UpdateLoadingPresentation();
-            float delta = Time.unscaledDeltaTime;
-            if (delta > 0f) _fps = Mathf.Lerp(_fps, 1f / delta, 0.08f);
+            float realDelta = Time.unscaledDeltaTime;
+            if (realDelta > 0f) _fps = Mathf.Lerp(_fps, 1f / realDelta, 0.08f);
+            // A capture render must advance the world by a fixed step. captureFramerate only
+            // rescales Time.deltaTime, and playback runs on unscaled time, so the step is passed
+            // in explicitly instead.
+            float delta = _captureSequenceRunning ? _captureFixedDelta : realDelta;
 
             bool pet = _surface != null && _surface.IsPet;
             bool noHud = pet || (_surface != null && _surface.IsWallpaper);
@@ -716,7 +724,7 @@ namespace AIRoom.Unity
             }
 
             UpdateViewNavigation(settingsOpen, noHud);
-            if (_cameras != null) _cameras.Tick(_reduceMotion ? 1f : Time.unscaledDeltaTime);
+            if (_cameras != null) _cameras.Tick(_reduceMotion ? 1f : delta);
 
             // The director advances hold_s/dwell timers on the real clock; snapshots only carry events.
             if (_ready && _cameraDirector != null && AutoDirectorEnabled) _cameraDirector.Tick(DateTime.UtcNow);
@@ -724,16 +732,22 @@ namespace AIRoom.Unity
 
             // Body presentation also stops while nobody can see the room (R-PERF-8); on return it
             // snaps to the current world state instead of replaying what was missed (ADR-0014).
-            if (_ready && !_paused && !_focusPaused && _surfaceVisible && _character != null && _snapshot != null)
+            // A capture render keeps presenting even while the window is covered or unfocused.
+            bool presenting = _captureSequenceRunning || (!_paused && !_focusPaused && _surfaceVisible);
+            if (_ready && presenting && _character != null && _snapshot != null)
             {
                 bool snap = _resnap;
                 _resnap = false;
                 _character.Apply(_snapshot, _package.Room, _scene, _cameras, snap ? 0f : delta, snap);
             }
             if (_postFx != null)
+            {
                 _postFx.UpdateFocus(
                     _cameras != null && _cameras.ActiveRole == CameraRoles.Closeup,
                     _cameras != null ? _cameras.Active : null);
+                _postFx.SetWideLens(_cameras != null &&
+                    (_cameras.ActiveRole == CameraRoles.Wide || _cameras.ActiveRole == CameraRoles.Medium));
+            }
 
             float elapsed = Time.realtimeSinceStartup - _startedAt;
             if (!_autoPauseDone && _ready && !LoadingPresentationActive &&
@@ -749,11 +763,16 @@ namespace AIRoom.Unity
                 }
             }
 
-            if (!string.IsNullOrEmpty(_options.CapturePath) && (_ready || _failed) && !_captureStarted &&
+            bool captureWanted = !string.IsNullOrEmpty(_options.CapturePath) ||
+                                 !string.IsNullOrEmpty(_options.CaptureDirectory);
+            if (captureWanted && (_ready || _failed) && !_captureStarted &&
                 elapsed >= Mathf.Max(0.1f, _options.CaptureDelay))
             {
                 _captureStarted = true;
-                StartCoroutine(CaptureAndQuit(elapsed));
+                if (!string.IsNullOrEmpty(_options.CaptureDirectory))
+                    StartCoroutine(CaptureSequenceAndQuit(elapsed));
+                else
+                    StartCoroutine(CaptureAndQuit(elapsed));
             }
 
             // The wall reads the active camera set by input/director this frame and re-points the
@@ -807,10 +826,21 @@ namespace AIRoom.Unity
         {
             if (!_ready || _loading || _failed) return;
 
+            // A render sequence owns the frame loop until it finishes; nothing may stop or
+            // throttle rendering underneath it.
+            if (_captureSequenceRunning)
+            {
+                SetRenderThrottled(false);
+                SetRenderStopped(false);
+                return;
+            }
+
             // A diagnostic capture must not depend on desktop focus: keep presenting until the
             // screenshot is taken, then the normal covered-window rule takes over again.
-            bool capturePending = _options != null && !string.IsNullOrEmpty(_options.CapturePath)
-                                  && !_captureStarted;
+            bool capturePending = _options != null &&
+                                  (!string.IsNullOrEmpty(_options.CapturePath) ||
+                                   !string.IsNullOrEmpty(_options.CaptureDirectory)) &&
+                                  !_captureStarted;
             if (capturePending)
             {
                 SetRenderStopped(false);
@@ -942,6 +972,49 @@ namespace AIRoom.Unity
             Quit();
         }
 
+        /// <summary>
+        /// Diagnostic animation render. Each presented frame is written as a numbered PNG and the
+        /// world advances by exactly 1/capture-fps, so the sequence plays back at real speed even
+        /// when PNG encoding is slower than the target frame time. Combine the PNGs with any
+        /// encoder (for example ffmpeg -framerate N -i frame_%04d.png …) to get a video.
+        /// </summary>
+        private IEnumerator CaptureSequenceAndQuit(float elapsed)
+        {
+            int fps = Mathf.Clamp(_options.CaptureFps, 1, 120);
+            int frames = Mathf.Max(1, _options.CaptureFrames);
+            string directory = Path.GetFullPath(_options.CaptureDirectory);
+            Directory.CreateDirectory(directory);
+            _captureFixedDelta = 1f / fps;
+            _captureSequenceRunning = true;
+            // Capture time keeps shader clocks and Time.time in step with the recorded frames.
+            Time.captureFramerate = fps;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            Debug.Log("[AIRoom] RENDER start dir=" + directory + " fps=" + fps +
+                      " frames=" + frames + " delay=" + elapsed.ToString("0.0") + "s");
+            yield return new WaitForEndOfFrame();
+            float started = Time.realtimeSinceStartup;
+            int written = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+                if (shot != null)
+                {
+                    byte[] png = shot.EncodeToPNG();
+                    File.WriteAllBytes(Path.Combine(directory, "frame_" + i.ToString("0000") + ".png"), png);
+                    UnityEngine.Object.Destroy(shot);
+                    written++;
+                }
+                if (i % Mathf.Max(1, fps) == 0)
+                    Debug.Log("[AIRoom] RENDER frame " + i + "/" + frames);
+                yield return new WaitForEndOfFrame();
+            }
+            Debug.Log("[AIRoom] RENDER DONE frames=" + written + "/" + frames + " in " +
+                      (Time.realtimeSinceStartup - started).ToString("0.0") + "s");
+            yield return new WaitForSecondsRealtime(0.2f);
+            Quit();
+        }
+
         private void SetPaused(bool paused)
         {
             if (_paused == paused) return;
@@ -1002,6 +1075,7 @@ namespace AIRoom.Unity
         private void OnApplicationFocus(bool hasFocus)
         {
             if (_options == null || !_ready || _failed) return;
+            if (_captureSequenceRunning) return;
             if (!_pauseOnFocusLoss) return;
             if (_surface == null || _surface.Kind != PlaybackSurfaceKind.Window) return;
             SetFocusPaused(!hasFocus);

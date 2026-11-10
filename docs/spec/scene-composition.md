@@ -83,6 +83,13 @@
 - `fog.density` 在 `[0, 1]`；`exposure` 在 `[0.1, 8]`。
 - 环境不随观察者移动；不允许 HDR 全景外部下载。
 
+### 2.4 外观（`look`）
+
+- 可选的顶层 `look` 块把房间导入材质切换为 `AIRoom/Toon`；字段、默认值与校验规则见 `look-profiles.md` §2.1。
+- 缺省（没有 `look`）时房间保持 glTF PBR，行为与 `airoom.scene/0.1` 旧文档一致。
+- `look` 只描述材质着色与底色补光，不包含灯光、曝光、后处理或相机；这些仍由 `lights` / `environment` 决定。
+- 非法字段记录 `look_invalid` 并按默认值回退，不阻止播放。
+
 ## 3. 编辑命令
 
 新增命令（`AIRoom.Editing.Commands`），全部实现场景专用接口 `ISceneCommand`（`Apply` / `Revert` 接收 `SceneContext`，包含场景、房间与可用资产），遵守 `editor-model.md` 的 R-DOC-1~7。房间命令仍是 `IEditCommand`；两者由 `ProjectDocument` 适配到同一撤销栈，跨文档命令实现 `IProjectCommand`。
@@ -135,6 +142,7 @@
 | R-SC-6 | 材质覆盖字段与取值合法 |
 | R-SC-7 | 场景文档不含脚本、外部 URL 或可执行内容 |
 | R-SC-8 | 导出逐字节稳定；相同输入得到相同输出 |
+| R-SC-9 | `look` 字段名、颜色与数值范围合法；非法项记录 `look_invalid`，不阻止播放 |
 
 ## 7. 编辑工作流
 
