@@ -93,6 +93,13 @@ namespace AIRoom.Unity
         // segments: Current.Segment is almost never the emote/say when a 4 Hz client looks.
         private VRMBlendShapeProxy _vrm0Face;
         private Vrm10Instance _vrm10Face;
+        // The model's own custom channels, keyed case-insensitively. BlendShapeKey and
+        // ExpressionKey compare custom names ordinally, so a model that names its channel
+        // "Surprised" would silently miss the "surprised" preset without this lookup.
+        private readonly Dictionary<string, BlendShapeKey> _vrm0CustomKeys =
+            new Dictionary<string, BlendShapeKey>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ExpressionKey> _vrm10CustomKeys =
+            new Dictionary<string, ExpressionKey>(StringComparer.OrdinalIgnoreCase);
         private readonly List<KeyValuePair<BlendShapeKey, float>> _vrm0FaceValues =
             new List<KeyValuePair<BlendShapeKey, float>>(6);
         private float _faceClock;
@@ -255,6 +262,8 @@ namespace AIRoom.Unity
                 _hasAvatar = false;
                 _vrm0Face = null;
                 _vrm10Face = null;
+                _vrm0CustomKeys.Clear();
+                _vrm10CustomKeys.Clear();
                 return false;
             }
         }
@@ -643,6 +652,27 @@ namespace AIRoom.Unity
             _vrm10Face = avatar.GetComponent<Vrm10Instance>();
             if (_vrm10Face == null) _vrm10Face = avatar.GetComponentInChildren<Vrm10Instance>(true);
 
+            _vrm0CustomKeys.Clear();
+            if (_vrm0Face != null && _vrm0Face.BlendShapeAvatar != null)
+            {
+                foreach (BlendShapeClip clip in _vrm0Face.BlendShapeAvatar.Clips)
+                {
+                    if (clip != null && clip.Preset == BlendShapePreset.Unknown &&
+                        !string.IsNullOrEmpty(clip.BlendShapeName))
+                        _vrm0CustomKeys[clip.BlendShapeName] = BlendShapeKey.CreateFromClip(clip);
+                }
+            }
+            _vrm10CustomKeys.Clear();
+            if (_vrm10Face != null && _vrm10Face.Runtime != null &&
+                _vrm10Face.Runtime.Expression != null)
+            {
+                foreach (ExpressionKey key in _vrm10Face.Runtime.Expression.ExpressionKeys)
+                {
+                    if (key.Preset == ExpressionPreset.custom)
+                        _vrm10CustomKeys[key.Name] = key;
+                }
+            }
+
             _faceClock = 0f;
             _faceBlinkStart = -1f;
             _faceBlinkIndex = 0;
@@ -825,8 +855,9 @@ namespace AIRoom.Unity
                 expression.SetWeight(Vrm10Key(_faceFading), _faceFadingWeight);
         }
 
-        /// <summary>Canonical preset name to the VRM 0.x blend-shape key. Surprised has no 0.x preset.</summary>
-        private static BlendShapeKey Vrm0Key(string name)
+        /// <summary>Canonical preset name to the VRM 0.x blend-shape key. Surprised has no 0.x preset,
+        /// so it resolves through the model's custom channels (case-insensitive).</summary>
+        private BlendShapeKey Vrm0Key(string name)
         {
             switch (name)
             {
@@ -835,12 +866,15 @@ namespace AIRoom.Unity
                 case FacialExpressions.Sad: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Sorrow);
                 case FacialExpressions.Relaxed: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Fun);
                 case FacialExpressions.Neutral: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Neutral);
-                default: return BlendShapeKey.CreateUnknown(name);
+                default:
+                    return _vrm0CustomKeys.TryGetValue(name, out BlendShapeKey key)
+                        ? key
+                        : BlendShapeKey.CreateUnknown(name);
             }
         }
 
         /// <summary>Canonical preset name to the VRM 1.0 expression key.</summary>
-        private static ExpressionKey Vrm10Key(string name)
+        private ExpressionKey Vrm10Key(string name)
         {
             switch (name)
             {
@@ -850,7 +884,10 @@ namespace AIRoom.Unity
                 case FacialExpressions.Relaxed: return ExpressionKey.Relaxed;
                 case FacialExpressions.Surprised: return ExpressionKey.Surprised;
                 case FacialExpressions.Neutral: return ExpressionKey.Neutral;
-                default: return ExpressionKey.CreateCustom(name);
+                default:
+                    return _vrm10CustomKeys.TryGetValue(name, out ExpressionKey key)
+                        ? key
+                        : ExpressionKey.CreateCustom(name);
             }
         }
 
@@ -1702,6 +1739,8 @@ namespace AIRoom.Unity
             _hips = null;
             _vrm0Face = null;
             _vrm10Face = null;
+            _vrm0CustomKeys.Clear();
+            _vrm10CustomKeys.Clear();
             _hasAvatar = false;
         }
     }

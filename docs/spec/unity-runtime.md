@@ -62,6 +62,7 @@
 - 时序全部来自 `AIRoom.Presentation.FacialExpressionMapper`，播放器不另写一套阈值：emote 表情保持 2.4 s、淡入淡出 0.18 s、眨眼间隔 2.2–4.8 s、嘴形时长 `clamp(字符数 × 0.09, 1.2, 3.5)` s。`say` 只驱动张嘴节奏，不读音频、不做音素对齐。
 - `emote` / `say` 是 0 秒段，播放器只在快照的 `self.last_emotion_at` / `self.last_say_at` 发生变化时触发；打开播放器时已有时间戳只作为基线，不补播。
 - 表情优先级：段内 `expression` > 最近一次 emote（2.4 s 内）> 中性。模型没有对应形态键时静默跳过；VRM 0.x 没有惊讶预设，`surprised` 按自定义形态键名查找。
+- 自定义通道名在绑定时按模型实际声明的通道做**大小写不敏感**解析（0.x 遍历 `BlendShapeAvatar.Clips` 的 Unknown 组，1.0 遍历 `ExpressionKeys` 的 custom 键），因为两代 SDK 的键比较都是序数敏感：模型把通道命名为 `Surprised` 时，预设 `surprised` 仍能命中；模型没声明的名字才回退到新建键并静默跳过。
 - 每帧调用使用预分配的列表与结构体，不产生托管分配；VRM 1.0 的 `SetWeight` 只接受模型已定义的键。
 
 ### 4.2 UI 文案与本地化
