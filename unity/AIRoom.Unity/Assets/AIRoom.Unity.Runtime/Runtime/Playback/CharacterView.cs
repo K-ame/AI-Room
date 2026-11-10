@@ -1295,6 +1295,7 @@ namespace AIRoom.Unity
         private void ReportAvatarMaterials(RuntimeGltfInstance instance)
         {
             var seen = new HashSet<Material>();
+            var surfaces = new HashSet<string>();
             int mtoon = 0;
             int outlineOff = 0;
             int unlit = 0;
@@ -1307,6 +1308,25 @@ namespace AIRoom.Unity
                 if (string.Equals(shader, AirRoomVrmMaterialGenerator.MToonShaderName, StringComparison.Ordinal))
                 {
                     mtoon++;
+                    // One line per distinct texture + tint: VRM material names ("0".."17") say
+                    // nothing, and the base atlas is what the character grade keys off. These
+                    // values make a misclassification visible in the player log instead of
+                    // only in the render.
+                    Texture main = material.GetTexture("_MainTex");
+                    string surface = (main != null ? main.name : "?") + "|" +
+                                     material.GetColor("_Color").maxColorComponent.ToString("0.00");
+                    if (surfaces.Add(surface))
+                    {
+                        Color tint = material.GetColor("_Color");
+                        Color shade = material.GetColor("_ShadeColor");
+                        Debug.Log("[AIRoom] avatar surface " + (main != null ? main.name : "?") +
+                                  " tint=(" + tint.r.ToString("0.00") + "," + tint.g.ToString("0.00") +
+                                  "," + tint.b.ToString("0.00") + ") shade=(" + shade.r.ToString("0.00") +
+                                  "," + shade.g.ToString("0.00") + "," + shade.b.ToString("0.00") +
+                                  ") toony=" + material.GetFloat("_ShadeToony").ToString("0.00") +
+                                  " shift=" + material.GetFloat("_ShadeShift").ToString("0.00") +
+                                  " outline=" + material.GetFloat("_OutlineWidthMode").ToString("0"));
+                    }
                     // MToon always has an outline pass, but it draws nothing when the author chose
                     // "None". Disabling it removes one draw call per submesh without changing the look.
                     if (material.GetFloat("_OutlineWidthMode") < 0.5f &&
