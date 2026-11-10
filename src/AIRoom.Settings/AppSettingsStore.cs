@@ -43,7 +43,7 @@ namespace AIRoom.Settings
         private static readonly string[] KnownRuntime =
         {
             "display_mode", "quality", "vsync", "fps_cap", "pause_on_focus_loss",
-            "master_volume", "muted", "show_fps",
+            "camera_navigation", "master_volume", "muted", "show_fps",
             "render_scale", "msaa", "post_aa", "texture_quality",
             "anisotropic_filtering", "shadows"
         };
@@ -253,6 +253,8 @@ namespace AIRoom.Settings
             }
             runtime.PauseOnFocusLoss = ReadBool(section, "pause_on_focus_loss", true,
                 "runtime.pause_on_focus_loss", issues);
+            runtime.CameraNavigation = ReadBool(section, "camera_navigation", false,
+                "runtime.camera_navigation", issues);
             runtime.MasterVolume = ReadNumber(section, "master_volume", 0.8, 0, 1, "runtime.master_volume", issues);
             runtime.Muted = ReadBool(section, "muted", false, "runtime.muted", issues);
             runtime.ShowFps = ReadBool(section, "show_fps", false, "runtime.show_fps", issues);
@@ -339,6 +341,7 @@ namespace AIRoom.Settings
             runtime["vsync"] = settings.Runtime.VSync;
             runtime["fps_cap"] = settings.Runtime.FpsCap;
             runtime["pause_on_focus_loss"] = settings.Runtime.PauseOnFocusLoss;
+            runtime["camera_navigation"] = settings.Runtime.CameraNavigation;
             runtime["master_volume"] = settings.Runtime.MasterVolume;
             runtime["muted"] = settings.Runtime.Muted;
             runtime["show_fps"] = settings.Runtime.ShowFps;

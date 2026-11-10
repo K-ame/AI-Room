@@ -1453,6 +1453,20 @@
                         <ColumnDefinition Width="220" />
                       </Grid.ColumnDefinitions>
                       <StackPanel>
+                        <TextBlock loc:Loc.Key="settings.cameraNavigation" FontWeight="SemiBold" />
+                        <TextBlock loc:Loc.Key="settings.cameraNavigationHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
+                      </StackPanel>
+                      <CheckBox x:Name="RuntimeCameraNavigationSwitch" Grid.Column="1" Style="{StaticResource Switch}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Checked="RuntimeToggle_Changed" Unchecked="RuntimeToggle_Changed" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,20">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
                         <TextBlock loc:Loc.Key="settings.masterVolume" FontWeight="SemiBold" />
                         <TextBlock loc:Loc.Key="settings.masterVolumeHint" Style="{StaticResource Caption}" Margin="0,3,0,0" />
                       </StackPanel>

@@ -178,6 +178,11 @@ namespace AIRoom.Settings
         public bool VSync { get; set; } = true;
         public int FpsCap { get; set; } = 60;
         public bool PauseOnFocusLoss { get; set; } = true;
+        /// <summary>
+        /// Lets the viewer steer the window-surface camera with the mouse and WASD/QE. Off keeps
+        /// the authored shot and the auto-director as the only camera authority.
+        /// </summary>
+        public bool CameraNavigation { get; set; }
         public double MasterVolume { get; set; } = 0.8;
         public bool Muted { get; set; }
         public bool ShowFps { get; set; }

@@ -69,6 +69,7 @@
     "vsync": true,
     "fps_cap": 60,
     "pause_on_focus_loss": true,
+    "camera_navigation": false,
     "master_volume": 0.8,
     "muted": false,
     "show_fps": false
@@ -130,7 +131,8 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
     "render_scale": 125, "msaa": 8, "post_aa": "smaa", "texture_quality": "full",
     "anisotropic_filtering": 16, "shadows": "high",
     "vsync": false,
-    "fps_cap": 144, "pause_on_focus_loss": false, "master_volume": 0.35, "muted": false
+    "fps_cap": 144, "pause_on_focus_loss": false, "camera_navigation": true,
+    "master_volume": 0.35, "muted": false
   },
   "room": { "audio.ambient.enabled": true, "audio.ambient.volume": 0.4 }
 }
@@ -192,6 +194,7 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 | `vsync` | toggle | `true` | — | 垂直同步 |
 | `fps_cap` | choice | `60` | `30` / `60` / `90` / `120` / `144` / `0` | `0` 表示不限 |
 | `pause_on_focus_loss` | toggle | `true` | — | 窗口失焦时暂停呈现与世界推进 |
+| `camera_navigation` | toggle | `false` | — | 窗口面自由视角：鼠标拖拽环顾、`Ctrl`+拖拽环绕、中键平移、滚轮缩放、`WASD`/`QE` 移动、`R` 回到作者机位；关闭时镜头只跟随作者机位与自动导演 |
 | `master_volume` | number | `0.8` | 0–1，步长 0.01 | 主音量；与作者环境音/音效倍率相乘 |
 | `muted` | toggle | `false` | — | 全局静音；不改变音量值 |
 | `show_fps` | toggle | `false` | — | 保留字段；当前播放器不绘制帧率叠加层，读取后忽略 |
@@ -199,6 +202,7 @@ Schema：`airoom.settings/0.1`，权威定义见 `schemas/settings.schema.json`�
 - 运行时设置写入 `settings.json` 的 `runtime` 段。
 - 播放器启动时接收 Shell 传入的运行时值并立即应用；暂停层设置页的改动实时生效，并通过变更集（§3.4）回写 `settings.json`。
 - 窗口失焦暂停不弹暂停卡、不改变观察者在场；重新获得焦点后恢复并重新同步机位。该暂停只作用于 `window` 呈现面。
+- `camera_navigation` 默认关闭，只作用于 `window` 呈现面；桌宠与壁纸面不接收导航输入。关闭开关会回到当前机位的作者构图；任何导航手势都会让自动导演暂停接管，直到下一次世界事件。
 - `display_mode` 只作用于 `window` 呈现面；桌宠小窗与桌面壁纸是独立的呈现面，不通过 `display_mode` 选择（ADR-0021、`presentation-modes.md`）。`windowed` 使用上次的窗口尺寸（首次为 1280×720）；`borderless` 与 `fullscreen` 按显示器原生分辨率渲染，避免合成器把较小的缓冲放大导致整屏发虚。
 - 全局主音量、静音与显示设置不进入房间包；作者不能覆盖。
 - 画质档位只影响渲染与呈现，不改变 Core 世界状态、计划或事件。

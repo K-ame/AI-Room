@@ -31,6 +31,8 @@ namespace AIRoom.Unity
         public bool VSync;
         public int FpsCap = 60;
         public bool PauseOnFocusLoss = true;
+        /// <summary>Off by default: the player shows the authored and directed shots only.</summary>
+        public bool CameraNavigation;
         public bool ReduceMotion;
         /// <summary>Negative means "not passed"; the player then keeps its saved audio values.</summary>
         public float MasterVolume = -1f;
@@ -116,6 +118,10 @@ namespace AIRoom.Unity
                     case "fps-cap": options.FpsCap = ParseInt(Value(args, ref i, inline)); options.RuntimeProvided = true; break;
                     case "pause-on-focus-loss":
                         options.PauseOnFocusLoss = ParseBool(Value(args, ref i, inline), true);
+                        options.RuntimeProvided = true;
+                        break;
+                    case "camera-navigation":
+                        options.CameraNavigation = ParseBool(Value(args, ref i, inline), false);
                         options.RuntimeProvided = true;
                         break;
                     case "reduce-motion":

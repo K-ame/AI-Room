@@ -135,6 +135,7 @@ namespace AIRoom.Unity
         private bool _vsync;
         private int _fpsCap = 60;
         private bool _pauseOnFocusLoss = true;
+        private bool _cameraNavigation;
         private bool _focusPaused;
         private bool _reduceMotion;
         private float _masterVolume = -1f;
@@ -186,6 +187,7 @@ namespace AIRoom.Unity
             _vsync = _options.VSync;
             _fpsCap = _options.FpsCap;
             _pauseOnFocusLoss = _options.PauseOnFocusLoss;
+            _cameraNavigation = _options.CameraNavigation;
             _reduceMotion = _options.ReduceMotion;
             _masterVolume = _options.MasterVolume >= 0f
                 ? Mathf.Clamp01(_options.MasterVolume)
@@ -686,12 +688,18 @@ namespace AIRoom.Unity
                 }
                 else if (!settingsOpen)
                 {
-                    if (Input.GetKeyDown(KeyCode.C) && CameraSwitchAllowed()) NextCamera();
-                    if (Input.GetKeyDown(KeyCode.V) && CameraSwitchAllowed()) ToggleWall();
-                    if (Input.GetKeyDown(KeyCode.LeftBracket) && CameraSwitchAllowed()) CycleCamera(-1);
-                    if (Input.GetKeyDown(KeyCode.RightBracket) && CameraSwitchAllowed()) CycleCamera(1);
+                    if (Input.GetKeyDown(KeyCode.C) && !_viewDragging && CameraSwitchAllowed()) NextCamera();
+                    if (Input.GetKeyDown(KeyCode.V) && !_viewDragging && CameraSwitchAllowed()) ToggleWall();
+                    if (Input.GetKeyDown(KeyCode.LeftBracket) && !_viewDragging && CameraSwitchAllowed()) CycleCamera(-1);
+                    if (Input.GetKeyDown(KeyCode.RightBracket) && !_viewDragging && CameraSwitchAllowed()) CycleCamera(1);
                     for (int i = 0; i < 9; i++)
-                        if (Input.GetKeyDown(KeyCode.Alpha1 + i) && CameraSwitchAllowed()) ActivateCamera(i);
+                        if (Input.GetKeyDown(KeyCode.Alpha1 + i) && !_viewDragging && CameraSwitchAllowed()) ActivateCamera(i);
+                    if (Input.GetKeyDown(KeyCode.R) && _cameraNavigation && !_viewDragging && _cameras != null)
+                    {
+                        // Back to the author's shot after exploring; the next directed event may cut again.
+                        _cameras.ResetView();
+                        if (_cameraDirector != null) _cameraDirector.NoteManual();
+                    }
                     if (_audio != null)
                     {
                         if (Input.GetKeyDown(KeyCode.M)) SetMuted(!_muted);
@@ -704,6 +712,7 @@ namespace AIRoom.Unity
             }
 
             UpdateViewNavigation(settingsOpen, noHud);
+            if (_cameras != null) _cameras.Tick(_reduceMotion ? 1f : Time.unscaledDeltaTime);
 
             // The director advances hold_s/dwell timers on the real clock; snapshots only carry events.
             if (_ready && _cameraDirector != null && AutoDirectorEnabled) _cameraDirector.Tick(DateTime.UtcNow);
@@ -1066,6 +1075,7 @@ namespace AIRoom.Unity
                 VSync = _vsync,
                 FpsCap = _fpsCap,
                 PauseOnFocusLoss = _pauseOnFocusLoss,
+                CameraNavigation = _cameraNavigation,
                 MasterVolume = _masterVolume < 0f ? 0.8f : _masterVolume,
                 Muted = _muted,
                 IncludeRoom = _pendingRoom,
@@ -1095,15 +1105,18 @@ namespace AIRoom.Unity
         /// <summary>
         /// Mouse navigation in the window surface, mirroring the editor viewport:
         /// left-drag looks around without moving the camera, Ctrl+left-drag orbits around a pivot
-        /// close to the current view, right-drag looks (hold WASD/QE to fly), middle-drag pans,
-        /// and the wheel zooms the lens. Any gesture counts as a manual camera override; the auto-director resumes
+        /// close to the current view, right-drag looks, middle-drag pans, the wheel zooms the lens,
+        /// and WASD/QE moves the camera through the room. Any gesture counts as a manual camera
+        /// override; the auto-director resumes
         /// at the next world event. Only the window surface qualifies: the pet window uses
         /// left-drag to move itself, and the wallpaper has no HUD or pointer input. Paused,
-        /// settings and wall mode all suppress navigation.
+        /// settings and wall mode all suppress navigation. The runtime setting
+        /// runtime.camera_navigation gates the whole feature (off by default).
         /// </summary>
         private void UpdateViewNavigation(bool settingsOpen, bool noHud)
         {
-            bool allowed = _ready && !_failed && !noHud && !_paused && !_focusPaused &&
+            bool allowed = _cameraNavigation &&
+                           _ready && !_failed && !noHud && !_paused && !_focusPaused &&
                            !LoadingPresentationActive && _surfaceVisible && Application.isFocused &&
                            _surface != null && _surface.Kind == PlaybackSurfaceKind.Window &&
                            _cameras != null && _cameras.Count > 0 &&
@@ -1152,7 +1165,6 @@ namespace AIRoom.Unity
                         case ViewGesture.Look:
                             // Mouse up and right look up and right; pitch is clamped by the rig.
                             _cameras.Look(delta.x * scale, delta.y * scale);
-                            if (_viewGestureButton == 1) FlyWithKeys();
                             break;
                         case ViewGesture.Orbit:
                             _cameras.Orbit(delta.x, delta.y);
@@ -1176,6 +1188,9 @@ namespace AIRoom.Unity
                 _cameras.Zoom(scroll);
                 if (_cameraDirector != null) _cameraDirector.NoteManual();
             }
+
+            // Keyboard movement stays available on its own, not only while the right button is held.
+            FlyWithKeys();
         }
 
         // Ctrl rather than Alt: Windows treats Alt+click as a window-menu/window-move gesture,
@@ -1194,7 +1209,7 @@ namespace AIRoom.Unity
             _viewGestureLast = mouse;
         }
 
-        /// <summary>WASD/QE fly while the right button is held, matching the editor viewport.</summary>
+        /// <summary>WASD/QE moves the camera relative to where it is looking, as in the editor viewport.</summary>
         private void FlyWithKeys()
         {
             Vector3 move = Vector3.zero;
@@ -1208,6 +1223,7 @@ namespace AIRoom.Unity
             float speed = FlySpeedMetersPerSecond;
             if ((Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) speed *= 2.5f;
             _cameras.Move(move.normalized * (speed * Time.unscaledDeltaTime));
+            if (_cameraDirector != null) _cameraDirector.NoteManual();
         }
 
         private void EndViewDrag(string reason)
@@ -1238,9 +1254,9 @@ namespace AIRoom.Unity
             bool full = _surface.Kind == PlaybackSurfaceKind.Window &&
                         (string.Equals(_displayMode, "fullscreen", StringComparison.Ordinal) ||
                          string.Equals(_displayMode, "borderless", StringComparison.Ordinal));
-            bool hide = full && _ready && !_paused && !_focusPaused &&
+            bool hide = _viewDragging || (full && _ready && !_paused && !_focusPaused &&
                         !(_overlay != null && _overlay.SettingsOpen) &&
-                        Time.unscaledTime - _lastMouseMoveAt > 2f;
+                        Time.unscaledTime - _lastMouseMoveAt > 2f);
             if (Cursor.visible == hide) Cursor.visible = !hide;
         }
 
@@ -1407,6 +1423,21 @@ namespace AIRoom.Unity
             if (_pauseOnFocusLoss == value) return;
             _pauseOnFocusLoss = value;
             if (!value && _focusPaused) SetFocusPaused(false);
+            MarkRuntimeChanged();
+        }
+
+        public bool CameraNavigation
+        {
+            get { return _cameraNavigation; }
+        }
+
+        public void SetCameraNavigation(bool value)
+        {
+            if (_cameraNavigation == value) return;
+            _cameraNavigation = value;
+            // Leaving free-camera mode returns to the author's shot instead of freezing whatever
+            // improvised framing the last gesture left behind.
+            if (!value && _cameras != null) _cameras.ResetView();
             MarkRuntimeChanged();
         }
 

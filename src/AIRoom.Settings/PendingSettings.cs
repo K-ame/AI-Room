@@ -47,6 +47,7 @@ namespace AIRoom.Settings
         public bool? VSync { get; set; }
         public int? FpsCap { get; set; }
         public bool? PauseOnFocusLoss { get; set; }
+        public bool? CameraNavigation { get; set; }
         public double? MasterVolume { get; set; }
         public bool? Muted { get; set; }
         public int? RenderScale { get; set; }
@@ -134,6 +135,8 @@ namespace AIRoom.Settings
                 if (runtime.FpsCap.HasValue) settings.Runtime.FpsCap = runtime.FpsCap.Value;
                 if (runtime.PauseOnFocusLoss.HasValue)
                     settings.Runtime.PauseOnFocusLoss = runtime.PauseOnFocusLoss.Value;
+                if (runtime.CameraNavigation.HasValue)
+                    settings.Runtime.CameraNavigation = runtime.CameraNavigation.Value;
                 if (runtime.MasterVolume.HasValue) settings.Runtime.MasterVolume = runtime.MasterVolume.Value;
                 if (runtime.Muted.HasValue) settings.Runtime.Muted = runtime.Muted.Value;
                 if (runtime.RenderScale.HasValue) settings.Runtime.RenderScale = runtime.RenderScale.Value;

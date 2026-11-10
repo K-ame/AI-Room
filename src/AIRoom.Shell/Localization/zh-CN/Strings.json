@@ -157,6 +157,8 @@
   "settings.fpsUnlimited": "不限制",
   "settings.pauseOnFocusLoss": "失焦暂停",
   "settings.pauseOnFocusLossHint": "其他窗口获得焦点时暂停画面与声音。",
+  "settings.cameraNavigation": "自由视角",
+  "settings.cameraNavigationHint": "拖拽环顾，Ctrl+拖拽环绕，中键平移，滚轮缩放，WASD/QE 移动。关闭时镜头只由作者机位与导演控制。",
   "settings.masterVolume": "主音量",
   "settings.masterVolumeHint": "对所有环境音与音效生效。",
   "settings.mute": "静音",

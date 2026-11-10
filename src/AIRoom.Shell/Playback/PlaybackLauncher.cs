@@ -363,6 +363,8 @@ namespace AIRoom.Shell.Playback
                 startInfo.ArgumentList.Add(runtime.FpsCap.ToString(CultureInfo.InvariantCulture));
                 startInfo.ArgumentList.Add("--pause-on-focus-loss");
                 startInfo.ArgumentList.Add(runtime.PauseOnFocusLoss ? "1" : "0");
+                startInfo.ArgumentList.Add("--camera-navigation");
+                startInfo.ArgumentList.Add(runtime.CameraNavigation ? "1" : "0");
                 startInfo.ArgumentList.Add("--master-volume");
                 startInfo.ArgumentList.Add(runtime.MasterVolume.ToString("0.##", CultureInfo.InvariantCulture));
                 startInfo.ArgumentList.Add("--muted");

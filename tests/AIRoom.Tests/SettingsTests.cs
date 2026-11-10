@@ -86,7 +86,7 @@ namespace AIRoom.Tests
   ""schema"": ""airoom.app-settings/0.1"",
   ""common"": { ""language"": ""zh-CN"", ""ui_scale"": 1.25 },
   ""editor"": { ""grid_size"": 0.25, ""grid_snap"": false },
-  ""runtime"": { ""quality"": ""medium"", ""fps_cap"": 30 }
+  ""runtime"": { ""quality"": ""medium"", ""fps_cap"": 30, ""camera_navigation"": true }
 }");
                 var loaded = AppSettingsStore.Load(path);
                 Assert.False(loaded.FileMissing);
@@ -95,6 +95,7 @@ namespace AIRoom.Tests
                 Assert.False(loaded.Settings.Editor.GridSnap);
                 Assert.Equal("medium", loaded.Settings.Runtime.Quality);
                 Assert.Equal(30, loaded.Settings.Runtime.FpsCap);
+                Assert.True(loaded.Settings.Runtime.CameraNavigation);
 
                 string project = Path.Combine(dir, "project");
                 Directory.CreateDirectory(Path.Combine(project, ".airoom-editor"));
@@ -529,7 +530,8 @@ namespace AIRoom.Tests
   ""room_id"": ""studio-01"",
   ""common"": { ""language"": ""ja"", ""reduce_motion"": true },
   ""runtime"": { ""display_mode"": ""borderless"", ""quality"": ""ultra"", ""vsync"": false,
-                 ""fps_cap"": 144, ""pause_on_focus_loss"": false, ""master_volume"": 0.35, ""muted"": true },
+                 ""fps_cap"": 144, ""pause_on_focus_loss"": false, ""camera_navigation"": true,
+                 ""master_volume"": 0.35, ""muted"": true },
   ""room"": { ""audio.ambient.enabled"": true, ""audio.ambient.volume"": 0.4 }
 }");
                 var pending = PendingSettingsStore.Load(pendingPath);
@@ -545,6 +547,7 @@ namespace AIRoom.Tests
                 Assert.False(settings.Runtime.VSync);
                 Assert.Equal(144, settings.Runtime.FpsCap);
                 Assert.False(settings.Runtime.PauseOnFocusLoss);
+                Assert.True(settings.Runtime.CameraNavigation);
                 Assert.Near(0.35, settings.Runtime.MasterVolume, 1e-9);
                 Assert.True(settings.Runtime.Muted);
                 Assert.True(settings.Rooms["studio-01"]["audio.ambient.enabled"].GetValue<bool>());
@@ -580,6 +583,7 @@ namespace AIRoom.Tests
                 Assert.Equal(60, invalidSettings.Runtime.FpsCap);
                 Assert.Near(1.0, invalidSettings.Runtime.MasterVolume, 1e-9);
                 Assert.False(invalidSettings.Runtime.Muted);
+                Assert.False(invalidSettings.Runtime.CameraNavigation, "free camera is off by default");
 
                 // A file from a future or foreign schema is ignored as a whole.
                 File.WriteAllText(pendingPath, @"{

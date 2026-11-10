@@ -48,6 +48,7 @@ namespace AIRoom.Unity
         private Vector3 _posePosition;
         private Quaternion _poseRotation = Quaternion.identity;
         private float _poseFov = 60f;
+        private float _targetFov = 60f;
         private Vector3 _orbitPivot;
         private float _orbitRadius = DefaultOrbitDistance;
         private float _orbitYaw;
@@ -336,8 +337,29 @@ namespace AIRoom.Unity
             float authored = _baseFovs[_active];
             float min = Mathf.Max(8f, authored * 0.5f);
             float max = Mathf.Min(110f, authored * 1.8f);
-            _poseFov = Mathf.Clamp(_poseFov * Mathf.Exp(-scroll * 0.05f), min, max);
-            Active.fieldOfView = _poseFov;
+            _targetFov = Mathf.Clamp(_targetFov * Mathf.Exp(-scroll * 0.05f), min, max);
+        }
+
+        /// <summary>
+        /// Eases the lens toward the wheel target. Notches arrive in steps of one to three ticks,
+        /// so applying them directly reads as jumps; a short glide makes zooming feel continuous.
+        /// </summary>
+        public void Tick(float delta)
+        {
+            Camera camera = Active;
+            if (camera == null) return;
+            if (Mathf.Abs(_poseFov - _targetFov) < 0.01f)
+            {
+                if (!Mathf.Approximately(_poseFov, _targetFov))
+                {
+                    _poseFov = _targetFov;
+                    camera.fieldOfView = _poseFov;
+                }
+                return;
+            }
+            float k = 1f - Mathf.Exp(-delta / 0.08f);
+            _poseFov = Mathf.Lerp(_poseFov, _targetFov, k);
+            camera.fieldOfView = _poseFov;
         }
 
         /// <summary>
@@ -454,6 +476,7 @@ namespace AIRoom.Unity
             _posePosition = _basePositions[_active];
             _poseRotation = _baseRotations[_active];
             _poseFov = _baseFovs[_active];
+            _targetFov = _poseFov;
             BeginOrbit();
             _lookYaw = 0f;
             _lookPitch = 0f;

@@ -1275,6 +1275,7 @@ namespace AIRoom.Shell
                 RuntimeVSyncSwitch.IsChecked = _settings.Runtime.VSync;
                 SelectByTag(RuntimeFpsCombo, _settings.Runtime.FpsCap.ToString(CultureInfo.InvariantCulture));
                 RuntimePauseSwitch.IsChecked = _settings.Runtime.PauseOnFocusLoss;
+                RuntimeCameraNavigationSwitch.IsChecked = _settings.Runtime.CameraNavigation;
                 RuntimeVolumeSlider.Value = _settings.Runtime.MasterVolume;
                 RuntimeVolumeValue.Text = Math.Round(_settings.Runtime.MasterVolume * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
                 RuntimeMuteSwitch.IsChecked = _settings.Runtime.Muted;
@@ -1443,6 +1444,7 @@ namespace AIRoom.Shell
             if (!_initialized || _settingsLoading) return;
             _settings.Runtime.VSync = RuntimeVSyncSwitch.IsChecked == true;
             _settings.Runtime.PauseOnFocusLoss = RuntimePauseSwitch.IsChecked == true;
+            _settings.Runtime.CameraNavigation = RuntimeCameraNavigationSwitch.IsChecked == true;
             _settings.Runtime.Muted = RuntimeMuteSwitch.IsChecked == true;
             SaveSettings();
         }

@@ -157,6 +157,8 @@
   "settings.fpsUnlimited": "Unlimited",
   "settings.pauseOnFocusLoss": "Pause when unfocused",
   "settings.pauseOnFocusLossHint": "Pauses picture and sound while another window has focus.",
+  "settings.cameraNavigation": "Free camera",
+  "settings.cameraNavigationHint": "Drag to look, Ctrl-drag to orbit, middle-drag to pan, wheel to zoom, WASD/QE to move. Off keeps the authored and directed shots.",
   "settings.masterVolume": "Master volume",
   "settings.masterVolumeHint": "Applies to all ambience and sound effects.",
   "settings.mute": "Mute",

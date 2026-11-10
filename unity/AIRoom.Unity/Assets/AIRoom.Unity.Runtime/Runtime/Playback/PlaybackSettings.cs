@@ -51,6 +51,9 @@ namespace AIRoom.Unity
         bool PauseOnFocusLoss { get; }
         void SetPauseOnFocusLoss(bool value);
 
+        bool CameraNavigation { get; }
+        void SetCameraNavigation(bool value);
+
         float MasterVolume { get; }
         void SetMasterVolume(float value);
 
@@ -80,6 +83,7 @@ namespace AIRoom.Unity
         public bool VSync;
         public int FpsCap;
         public bool PauseOnFocusLoss;
+        public bool CameraNavigation;
         public float MasterVolume;
         public bool Muted;
         /// <summary>True when the user touched room settings; an empty map clears all overrides.</summary>
@@ -137,6 +141,7 @@ namespace AIRoom.Unity
                     runtime["vsync"] = snapshot.VSync;
                     runtime["fps_cap"] = snapshot.FpsCap;
                     runtime["pause_on_focus_loss"] = snapshot.PauseOnFocusLoss;
+                    runtime["camera_navigation"] = snapshot.CameraNavigation;
                     // The shell rounds the slider to two decimals; the player must write the same
                     // precision or settings.json ends up with 0.800000011920929.
                     runtime["master_volume"] = Math.Round((double)snapshot.MasterVolume, 2);

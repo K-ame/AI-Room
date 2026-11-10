@@ -157,6 +157,8 @@
   "settings.fpsUnlimited": "무제한",
   "settings.pauseOnFocusLoss": "포커스를 잃으면 일시 중지",
   "settings.pauseOnFocusLossHint": "다른 창이 포커스를 받으면 화면과 소리를 일시 정지합니다.",
+  "settings.cameraNavigation": "자유 카메라",
+  "settings.cameraNavigationHint": "드래그로 둘러보고, Ctrl+드래그로 회전, 가운데 버튼으로 이동, 휠로 확대/축소, WASD/QE로 이동합니다. 끄면 작성자의 카메라와 연출자만 시점을 결정합니다.",
   "settings.masterVolume": "마스터 볼륨",
   "settings.masterVolumeHint": "모든 앰비언스와 효과음에 적용됩니다.",
   "settings.mute": "음소거",

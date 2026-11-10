@@ -157,6 +157,8 @@
   "settings.fpsUnlimited": "制限なし",
   "settings.pauseOnFocusLoss": "フォーカスを失うと一時停止",
   "settings.pauseOnFocusLossHint": "別のウィンドウにフォーカスが移ると、映像と音を一時停止します。",
+  "settings.cameraNavigation": "フリーカメラ",
+  "settings.cameraNavigationHint": "ドラッグで見回し、Ctrl+ドラッグで周回、中ボタンでパン、ホイールでズーム、WASD/QE で移動します。オフのときは作者のカメラとディレクターのみが視点を決めます。",
   "settings.masterVolume": "マスター音量",
   "settings.masterVolumeHint": "すべての環境音と効果音に適用されます。",
   "settings.mute": "ミュート",

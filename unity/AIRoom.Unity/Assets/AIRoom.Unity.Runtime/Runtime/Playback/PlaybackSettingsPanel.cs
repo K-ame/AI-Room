@@ -328,6 +328,11 @@ namespace AIRoom.Unity
                 if (Toggle(_host.PauseOnFocusLoss)) _host.SetPauseOnFocusLoss(!_host.PauseOnFocusLoss);
             });
 
+            Row(PlayerText.T("settings.cameraNavigation"), PlayerText.T("settings.cameraNavigationHint"), false, null, S(84f), () =>
+            {
+                if (Toggle(_host.CameraNavigation)) _host.SetCameraNavigation(!_host.CameraNavigation);
+            });
+
             GUILayout.Space(S(10f));
             Row(PlayerText.T("settings.masterVolume"), PlayerText.T("settings.masterVolumeHint"), false, null, S(300f), () =>
             {
@@ -620,6 +625,7 @@ namespace AIRoom.Unity
                 _host.SetVSync(true);
                 _host.SetFpsCap(60);
                 _host.SetPauseOnFocusLoss(true);
+                _host.SetCameraNavigation(false);
                 _host.SetMasterVolume(0.8f);
                 _host.SetMuted(false);
             }
