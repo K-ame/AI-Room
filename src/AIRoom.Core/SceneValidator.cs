@@ -122,6 +122,10 @@ namespace AIRoom.Core
                 if (!IsVector(instance.Scale, true))
                     Error(issues, SceneIssueCodes.TransformInvalid, instance.Id, "scale 的每个轴必须是大于 0 的有限数");
 
+                if (!SceneInstanceRoles.IsValid(instance.Role))
+                    Error(issues, SceneIssueCodes.RoleInvalid, instance.Id,
+                        "role 只能是 room_shell、floor 或留空");
+
                 ValidateMaterials(instance, issues);
             }
 

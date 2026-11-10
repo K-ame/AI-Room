@@ -65,6 +65,7 @@
 - `pos` / `scale`：三个数，米；`scale` 每轴必须大于 0。
 - `rot_euler_deg`：三个数，度，按 Y-X-Z 顺序应用；与 ADR-0009 的左手系一致。
 - `visible`：缺省 `true`。隐藏实例仍参与语义引用，但导出时必须由作者确认。
+- `role`：可选，作者给模型赋予的语义角色：`room_shell`（房间壳）、`floor`（地板）或留空。引擎不默认生成壳或地板，也不要求场景里存在它们；同一角色可以赋给多个实例（壳通常由多块墙组成）。
 - `material_overrides[]`：按 glTF 节点或材质名覆盖；字段为 `base_color`、`emissive_color`、`emissive_intensity`、`roughness`、`metallic`。
 
 ### 2.2 灯光
@@ -92,6 +93,7 @@
 | `RemoveInstance(id)` | 没有其他实例以它为 parent；没有 object、机位或 cue 引用它 |
 | `SetTransform(id, pos, rot, scale)` | 实例存在；`scale > 0` |
 | `SetVisible(id, visible)` | 实例存在 |
+| `SetInstanceRole(id, role)` | 实例存在；`role` 为空或 `room_shell` / `floor` |
 | `SetObjectNode(objectId, nodeId)` | 物件存在；`nodeId` 为空或引用存在的实例 |
 | `Reparent(id, parentId)` | 两者存在；不得成环 |
 | `SetMaterialOverride(id, overrides)` | 实例存在；字段在允许范围内 |
@@ -127,6 +129,7 @@
 | R-SC-1 | `schema` 受支持；`id` 唯一且字符合法 |
 | R-SC-2 | `asset` 是包内相对路径且存在；禁止绝对路径、`..`、UNC、URL |
 | R-SC-3 | `parent` 存在且无环；`scale > 0`；`rot_euler_deg` 为三个有限数 |
+| R-SC-3a | `role` 为空、`room_shell` 或 `floor` |
 | R-SC-4 | 非环境灯不超过 32；字段范围合法；`ambient` 最多一盏 |
 | R-SC-5 | `object.node` / 机位 `node` 引用的实例存在 |
 | R-SC-6 | 材质覆盖字段与取值合法 |
@@ -141,7 +144,7 @@
 2. **摆放**：视口手柄移动、旋转、缩放；网格与角度吸附；复制、成组、隐藏；所有操作可撤销。
 3. **调材质**：按节点或材质覆盖颜色、发光、粗糙度、金属度；显示原始 glTF 值与覆盖值的差异，可一键还原。
 4. **打光**：放置点光/聚光/平行光，拖动位置与方向，实时预览；显示灯光数量与预算；环境光、雾、曝光在环境面板调整。
-5. **绑定语义**：把场景实例绑定到 object；在视口里放置锚点并编辑朝向；未绑定实例以不同颜色标出。密集房间应支持框选批量绑定与基于包围盒的建议（`RoomDocument` 的推断接口）。
+5. **绑定语义**：把场景实例绑定到 object；在视口里放置锚点并编辑朝向；未绑定实例以不同颜色标出。密集房间应支持框选批量绑定与基于包围盒的建议（`RoomDocument` 的推断接口）。作者建好的墙体、地板分别标记为 `room_shell` / `floor`，引擎不代替作者生成。
 6. **组合检查**：视口内切换主镜头与各机位预览；密度、遮挡、穿模、悬空物件用可视化提示标出。
 7. **导出**：校验通过后导出包；导出前显示未被语义引用的实例、隐藏但被引用的实例、超预算灯光等清单。
 

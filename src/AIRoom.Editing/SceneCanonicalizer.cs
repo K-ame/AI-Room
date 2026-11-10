@@ -144,6 +144,7 @@ namespace AIRoom.Editing
                 && EqFloats(a.RotEulerDeg, b.RotEulerDeg)
                 && EqFloats(a.Scale, b.Scale)
                 && a.Visible == b.Visible
+                && a.Role == b.Role
                 && EqList(a.MaterialOverrides, b.MaterialOverrides, EqMaterial);
         }
 

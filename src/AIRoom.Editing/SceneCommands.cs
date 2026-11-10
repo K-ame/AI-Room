@@ -361,6 +361,39 @@ namespace AIRoom.Editing.Commands
     }
 
     /// <summary>
+    /// Marks a placed model with a semantic role (room_shell, floor) or clears it. Roles are author
+    /// intent only: nothing is generated for the room and no role is required.
+    /// </summary>
+    public sealed class SetInstanceRole : ISceneCommand
+    {
+        private readonly string _id;
+        private readonly string _role;
+        private string _previous;
+
+        public SetInstanceRole(string id, string role)
+        {
+            _id = id;
+            _role = string.IsNullOrEmpty(role) ? null : role;
+        }
+
+        public string Name => "Set instance role";
+
+        public void Apply(SceneContext context)
+        {
+            if (!SceneInstanceRoles.IsValid(_role))
+                throw new EditException("invalid_argument", "role 只能是 room_shell、floor 或留空");
+            var instance = SceneEditUtil.FindInstance(context, _id);
+            _previous = instance.Role;
+            instance.Role = _role;
+        }
+
+        public void Revert(SceneContext context)
+        {
+            SceneEditUtil.FindInstance(context, _id).Role = _previous;
+        }
+    }
+
+    /// <summary>
     /// Binds a room object to a scene instance (v0.2 semantics: object.node is an instance id). An empty node
     /// unbinds. The command never guesses a binding; callers pass the instance the author chose.
     /// </summary>

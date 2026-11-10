@@ -50,6 +50,7 @@ namespace AIRoom.Editing
                 RotEulerDeg = Floats(instance.RotEulerDeg),
                 Scale = Floats(instance.Scale),
                 Visible = instance.Visible,
+                Role = instance.Role,
                 MaterialOverrides = List(instance.MaterialOverrides, Material)
             };
         }

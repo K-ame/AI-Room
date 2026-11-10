@@ -543,6 +543,53 @@ namespace AIRoom.Tests
             AssertRejected(new SceneDocument(Scene()), new SetVisible("nowhere", true));
         }
 
+        [Spec("E-SC-06a", "SetInstanceRole reverts exactly, clears with an empty role and rejects unknown roles")]
+        public void InstanceRoleCommand()
+        {
+            var scene = Scene();
+            var doc = new SceneDocument(scene);
+            var chair = Find(scene, "chair_main");
+            Assert.Null(chair.Role);
+
+            doc.Execute(new SetInstanceRole("chair_main", SceneInstanceRoles.Floor));
+            Assert.Equal(SceneInstanceRoles.Floor, chair.Role);
+            doc.Undo();
+            Assert.Null(chair.Role);
+            doc.Redo();
+            Assert.Equal(SceneInstanceRoles.Floor, chair.Role);
+
+            doc.Execute(new SetInstanceRole("chair_main", string.Empty));
+            Assert.Null(chair.Role);
+            doc.Undo();
+            Assert.Equal(SceneInstanceRoles.Floor, chair.Role);
+
+            AssertRejected(new SceneDocument(Scene()), new SetInstanceRole("nowhere", SceneInstanceRoles.Floor));
+            AssertRejected(new SceneDocument(Scene()), new SetInstanceRole("chair_main", "ceiling"));
+        }
+
+        [Spec("SC-06a", "SceneValidator accepts known or empty roles and reports unknown ones")]
+        public void RoleValidation()
+        {
+            var scene = Scene();
+            var assets = new[] { "assets/chair.glb", "assets/desk.glb", "assets/cup.glb" };
+            Find(scene, "chair_main").Role = SceneInstanceRoles.RoomShell;
+            Find(scene, "desk_main").Role = SceneInstanceRoles.Floor;
+            Assert.Equal(0, ErrorCount(SceneValidator.Validate(scene, null, assets)));
+
+            Find(scene, "chair_main").Role = "ceiling";
+            var issues = SceneValidator.Validate(scene, null, assets);
+            Assert.True(issues.Any(i => i.Code == SceneIssueCodes.RoleInvalid && i.Path == "chair_main"));
+
+            var left = Scene();
+            var right = Scene();
+            Find(left, "chair_main").Role = SceneInstanceRoles.Floor;
+            Assert.False(SceneCanonicalizer.AreEqual(left, right));
+
+            string json = JsonSerializer.Serialize(left, AirJson.Indented);
+            var roundTrip = JsonSerializer.Deserialize<SceneDefinition>(json, AirJson.Compact);
+            Assert.Equal(SceneInstanceRoles.Floor, Find(roundTrip, "chair_main").Role);
+        }
+
         [Spec("E-SC-07", "SetObjectNode binds and unbinds objects and rejects unknown targets atomically")]
         public void ObjectBindingCommand()
         {

@@ -55,6 +55,12 @@ namespace AIRoom.Core
         public float[] Scale { get; set; }
         /// <summary>Defaults to true.</summary>
         public bool Visible { get; set; } = true;
+        /// <summary>
+        /// Semantic role of the placed model; see <see cref="SceneInstanceRoles"/>. Empty for ordinary
+        /// content. Roles let an author mark a model they built (walls as room_shell, a slab as floor)
+        /// instead of the engine assuming a shell or floor exists.
+        /// </summary>
+        public string Role { get; set; }
         public List<MaterialOverrideDef> MaterialOverrides { get; set; }
     }
 
@@ -90,6 +96,25 @@ namespace AIRoom.Core
         /// <summary>Spot only; degrees in [1, 179].</summary>
         public float? SpotAngleDeg { get; set; }
         public bool Shadows { get; set; }
+    }
+
+    /// <summary>
+    /// Roles an author can give a placed model so the engine knows what it is. A room shell is optional
+    /// content the author builds and tags; nothing is generated or required by default. Several
+    /// instances may share a role (a shell is usually several wall pieces).
+    /// </summary>
+    public static class SceneInstanceRoles
+    {
+        public const string RoomShell = "room_shell";
+        public const string Floor = "floor";
+
+        public static readonly string[] All = { RoomShell, Floor };
+
+        public static bool IsValid(string role)
+        {
+            if (string.IsNullOrEmpty(role)) return true;
+            return role == RoomShell || role == Floor;
+        }
     }
 
     public static class SceneIds
@@ -212,6 +237,7 @@ namespace AIRoom.Core
         public const string TooManyLights = "too_many_lights";
         public const string AmbientDuplicate = "ambient_duplicate";
         public const string EnvironmentInvalid = "environment_invalid";
+        public const string RoleInvalid = "role_invalid";
         public const string MissingSceneInstance = "missing_scene_instance";
         public const string HiddenInstanceReferenced = "hidden_instance_referenced";
     }
