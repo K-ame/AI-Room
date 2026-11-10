@@ -52,8 +52,10 @@ namespace AIRoom.Unity
         private const float StartupRevealTimeoutSeconds = 2f;
 
         /// <summary>
-        /// Player-loop rate while stopped: low enough to idle (R-PERF-10), high enough that the
-        /// pause card still reacts to a click. 4 Hz caps the input delay at about 250 ms.
+        /// Player-loop rate while the pause layer is up or the player is stopped: low enough to
+        /// idle (R-PERF-10), high enough that the pause card still reacts to a click. 4 Hz caps
+        /// the input delay at about 250 ms. While throttled, OnDemandRendering must not also skip
+        /// frames: IMGUI only dispatches events on frames that actually render.
         /// </summary>
         private const int StoppedFrameRate = 4;
 
@@ -122,6 +124,7 @@ namespace AIRoom.Unity
         private int _startupHiddenRepaints;
         private float _startupHiddenAt;
         private bool _renderStopped;
+        private bool _renderThrottled;
         private float _renderStopAt;
         private float _nextStopProbe;
         private bool _resnap;
@@ -818,10 +821,24 @@ namespace AIRoom.Unity
             bool paused = _paused || _focusPaused;
             if (!paused || (_overlay != null && _overlay.SettingsOpen))
             {
+                SetRenderThrottled(false);
                 SetRenderStopped(false);
                 return;
             }
 
+            // The window pause card is the only interactive layer that can be on screen while the
+            // room is paused. IMGUI does not run on frames OnDemandRendering skips (verified with
+            // --stats: events stay at 0 every second while stopped), so a hard stop would leave
+            // every button on the card dead. Keep a real but throttled render loop instead.
+            // A focus-loss pause draws no card, and hidden windows cannot be clicked, so both
+            // still fall through to the full stop below.
+            if (_paused && _surface != null && _surface.Kind == PlaybackSurfaceKind.Window)
+            {
+                SetRenderThrottled(true);
+                return;
+            }
+
+            SetRenderThrottled(false);
             if (_renderStopped) return;
             if (_renderStopAt <= 0f)
             {
@@ -835,16 +852,54 @@ namespace AIRoom.Unity
         {
             if (_renderStopped == stopped) return;
             _renderStopped = stopped;
+            _renderThrottled = false;
             _renderStopAt = 0f;
-            OnDemandRendering.renderFrameInterval = stopped ? StopRenderFrameInterval : 0;
-            QualitySettings.vSyncCount = !stopped && ShouldVSync() ? 1 : 0;
-            Application.targetFrameRate = stopped
-                ? StoppedFrameRate
-                : SurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            ApplyFramePolicy();
             _nextStopProbe = 0f;
             Debug.Log("[AIRoom] rendering " + (stopped ? "stopped" : "resumed") +
                       " targetFps=" + Application.targetFrameRate +
                       " t=" + Time.unscaledTime.ToString("0.000"));
+        }
+
+        /// <summary>
+        /// Keeps the pause card interactive without running the room at full rate. This is a real
+        /// 4 Hz render loop, not OnDemandRendering: the latter skips the whole frame, including
+        /// IMGUI, which is exactly what made the paused settings button unresponsive.
+        /// </summary>
+        private void SetRenderThrottled(bool throttled)
+        {
+            if (_renderThrottled == throttled) return;
+            _renderThrottled = throttled;
+            if (throttled) _renderStopped = false;
+            _renderStopAt = 0f;
+            ApplyFramePolicy();
+            Debug.Log("[AIRoom] rendering " + (throttled ? "throttled" : "live") +
+                      " targetFps=" + Application.targetFrameRate +
+                      " t=" + Time.unscaledTime.ToString("0.000"));
+        }
+
+        private void ApplyFramePolicy()
+        {
+            if (_renderStopped)
+            {
+                OnDemandRendering.renderFrameInterval = StopRenderFrameInterval;
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = StoppedFrameRate;
+            }
+            else if (_renderThrottled)
+            {
+                // The loop rate is the throttle; skipping frames here would starve OnGUI.
+                OnDemandRendering.renderFrameInterval = 0;
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = StoppedFrameRate;
+            }
+            else
+            {
+                OnDemandRendering.renderFrameInterval = 0;
+                QualitySettings.vSyncCount = ShouldVSync() ? 1 : 0;
+                Application.targetFrameRate = SurfaceFrameRate(
+                    _surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            }
         }
 
         private IEnumerator CaptureAndQuit(float elapsed)
@@ -1541,8 +1596,8 @@ namespace AIRoom.Unity
 
         private void ApplySurfaceFrameRate(PlaybackSurfaceKind kind)
         {
-            // A stopped player keeps its low loop rate until it starts rendering again.
-            if (_renderStopped) return;
+            // A stopped or paused player keeps its low loop rate until it renders live again.
+            if (_renderStopped || _renderThrottled) return;
             QualitySettings.vSyncCount = ShouldVSync() ? 1 : 0;
             Application.targetFrameRate = SurfaceFrameRate(kind);
         }
@@ -1777,8 +1832,9 @@ namespace AIRoom.Unity
                 return;
             }
 
-            // Hidden surfaces have nobody to click anything. A visible pause card keeps running
-            // IMGUI while rendering is stopped so its Resume/Home/camera buttons stay live.
+            // Hidden surfaces have nobody to click anything. A visible pause card is held on a
+            // throttled real render loop (UpdateRenderState) instead of a hard stop, because
+            // IMGUI only dispatches events on rendered frames.
             if (!_surfaceVisible) return;
             BuildViewModel();
             _overlay.Draw(_view);
