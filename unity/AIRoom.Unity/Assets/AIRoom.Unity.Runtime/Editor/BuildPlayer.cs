@@ -17,12 +17,14 @@ namespace AIRoom.Unity.Editor
         private const string OutputPath = "Builds/Windows/AIRoomPlayer.exe";
         private const string ProxyMaterialDirectory = "Assets/AIRoom.Unity.Runtime/Resources";
         private const string ProxyMaterialPath = ProxyMaterialDirectory + "/AIRoomProxy.mat";
+        private const string EmissiveProbePath = ProxyMaterialDirectory + "/AIRoomEmissive.mat";
 
         [MenuItem("AIRoom/Build Playback Player")]
         public static void BuildWindows()
         {
             EnsurePlaybackScene();
             EnsureProxyMaterial();
+            EnsureEmissiveMaterial();
             EnsureGltfShaders();
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
@@ -86,6 +88,30 @@ namespace AIRoom.Unity.Editor
             Directory.CreateDirectory(ProxyMaterialDirectory);
             var material = new Material(shader) { name = "AIRoomProxy" };
             AssetDatabase.CreateAsset(material, ProxyMaterialPath);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        /// <summary>
+        /// A Resources material that uses the glTF shader with emission enabled. Without a
+        /// material like this in the build, the shader variant for the _EMISSIVE keyword is
+        /// stripped, so screens, LEDs and window glow import as flat, unlit surfaces.
+        /// </summary>
+        private static void EnsureEmissiveMaterial()
+        {
+            if (AssetDatabase.LoadAssetAtPath<Material>(EmissiveProbePath) != null) return;
+            Shader shader = Shader.Find("Shader Graphs/glTF-pbrMetallicRoughness");
+            if (shader == null)
+            {
+                Debug.LogError("glTF pbr shader is missing; cannot create the emissive probe material.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            var material = new Material(shader) { name = "AIRoomEmissive" };
+            if (material.HasProperty("emissiveFactor")) material.SetColor("emissiveFactor", Color.white);
+            material.EnableKeyword("_EMISSIVE");
+            AssetDatabase.CreateAsset(material, EmissiveProbePath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
