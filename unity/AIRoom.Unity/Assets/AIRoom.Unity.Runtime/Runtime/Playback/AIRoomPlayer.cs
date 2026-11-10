@@ -64,6 +64,24 @@ namespace AIRoom.Unity
         private const string VolumePrefKey = "airoom.audio.volume";
         private const string MutedPrefKey = "airoom.audio.muted";
 
+        /// <summary>Look drag: degrees of view rotation per full window height of drag. Scaled by
+        /// the active lens so a zoomed-in view does not turn hypersensitive.</summary>
+        private const float ViewLookDegreesPerScreenHeight = 120f;
+
+        /// <summary>Dead zone before a press becomes a view drag instead of a click.</summary>
+        private const float ViewDragStartPixels = 4f;
+
+        /// <summary>Free-fly speed while the right button is held (Shift speeds it up).</summary>
+        private const float FlySpeedMetersPerSecond = 1.5f;
+
+        private enum ViewGesture
+        {
+            None,
+            Look,
+            Orbit,
+            Pan
+        }
+
         private PlaybackOptions _options;
         private UnityJsonCodec _json;
         private LoadedPackage _package;
@@ -131,6 +149,11 @@ namespace AIRoom.Unity
         private bool _settingsWereOpen;
         private Vector3 _lastMousePosition;
         private float _lastMouseMoveAt;
+        private ViewGesture _viewGesture;
+        private int _viewGestureButton = -1;
+        private bool _viewDragging;
+        private Vector2 _viewGestureStart;
+        private Vector2 _viewGestureLast;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bootstrap()
@@ -653,9 +676,9 @@ namespace AIRoom.Unity
 
             // The pet and wallpaper surfaces have no HUD: Esc, camera keys and camera numbers belong
             // to the window; the wallpaper is controlled from its tray icon and global hotkeys.
+            bool settingsOpen = _overlay != null && _overlay.SettingsOpen;
             if (_ready && !_failed && !noHud && !LoadingPresentationActive)
             {
-                bool settingsOpen = _overlay != null && _overlay.SettingsOpen;
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {
                     if (settingsOpen) _overlay.CloseSettings();
@@ -679,6 +702,8 @@ namespace AIRoom.Unity
                     }
                 }
             }
+
+            UpdateViewNavigation(settingsOpen, noHud);
 
             // The director advances hold_s/dwell timers on the real clock; snapshots only carry events.
             if (_ready && _cameraDirector != null && AutoDirectorEnabled) _cameraDirector.Tick(DateTime.UtcNow);
@@ -924,6 +949,13 @@ namespace AIRoom.Unity
         private void ActivateDirectedCamera(string cameraId)
         {
             if (!AutoDirectorEnabled) return;
+            if (_viewDragging)
+            {
+                // The user is holding a drag; a cut here would yank the view out from under them.
+                // Keep manual mode on so the shot is rebuilt after the drag ends.
+                if (_cameraDirector != null) _cameraDirector.NoteManual();
+                return;
+            }
             if (_cameras == null || !_cameras.Activate(cameraId)) return;
             string cue = _cameraDirector == null ? null : _cameraDirector.CurrentCueId;
             Debug.Log("[AIRoom] director camera=" + cameraId + " cue=" + (string.IsNullOrEmpty(cue) ? "-" : cue));
@@ -1058,6 +1090,139 @@ namespace AIRoom.Unity
             if (_settingsWereOpen && !open) FlushPending();
             _settingsWereOpen = open;
             if (_pendingDirty && Time.unscaledTime >= _flushAt) FlushPending();
+        }
+
+        /// <summary>
+        /// Mouse navigation in the window surface, mirroring the editor viewport:
+        /// left-drag looks around without moving the camera, Ctrl+left-drag orbits around a pivot
+        /// close to the current view, right-drag looks (hold WASD/QE to fly), middle-drag pans,
+        /// and the wheel zooms the lens. Any gesture counts as a manual camera override; the auto-director resumes
+        /// at the next world event. Only the window surface qualifies: the pet window uses
+        /// left-drag to move itself, and the wallpaper has no HUD or pointer input. Paused,
+        /// settings and wall mode all suppress navigation.
+        /// </summary>
+        private void UpdateViewNavigation(bool settingsOpen, bool noHud)
+        {
+            bool allowed = _ready && !_failed && !noHud && !_paused && !_focusPaused &&
+                           !LoadingPresentationActive && _surfaceVisible && Application.isFocused &&
+                           _surface != null && _surface.Kind == PlaybackSurfaceKind.Window &&
+                           _cameras != null && _cameras.Count > 0 &&
+                           !(_wall != null && _wall.Shown) && !settingsOpen;
+            if (!allowed)
+            {
+                EndViewDrag("blocked");
+                _viewGesture = ViewGesture.None;
+                _viewGestureButton = -1;
+                return;
+            }
+
+            Vector2 mouse = Input.mousePosition;
+            if (_viewGesture == ViewGesture.None)
+            {
+                if (Input.GetMouseButtonDown(0))
+                    BeginViewDrag(OrbitModifierHeld ? ViewGesture.Orbit : ViewGesture.Look, 0, mouse);
+                else if (Input.GetMouseButtonDown(1))
+                    BeginViewDrag(ViewGesture.Look, 1, mouse);
+                else if (Input.GetMouseButtonDown(2))
+                    BeginViewDrag(ViewGesture.Pan, 2, mouse);
+            }
+
+            if (_viewGesture != ViewGesture.None && Input.GetMouseButton(_viewGestureButton))
+            {
+                if (!_viewDragging &&
+                    (mouse - _viewGestureStart).sqrMagnitude >= ViewDragStartPixels * ViewDragStartPixels)
+                {
+                    _viewDragging = true;
+                    _viewGestureLast = mouse;
+                    if (_viewGesture == ViewGesture.Orbit) _cameras.BeginOrbit();
+                    if (_cameraDirector != null) _cameraDirector.NoteManual();
+                    Debug.Log("[AIRoom] view drag started mode=" + _viewGesture +
+                              " t=" + Time.realtimeSinceStartup.ToString("0.000") +
+                              " mouse=" + Mathf.RoundToInt(mouse.x) + "," + Mathf.RoundToInt(mouse.y));
+                }
+
+                if (_viewDragging)
+                {
+                    Vector2 delta = mouse - _viewGestureLast;
+                    _viewGestureLast = mouse;
+                    float scale = ViewLookDegreesPerScreenHeight * _cameras.LensScale /
+                                  Mathf.Max(1, Screen.height);
+                    switch (_viewGesture)
+                    {
+                        case ViewGesture.Look:
+                            // Mouse up and right look up and right; pitch is clamped by the rig.
+                            _cameras.Look(delta.x * scale, delta.y * scale);
+                            if (_viewGestureButton == 1) FlyWithKeys();
+                            break;
+                        case ViewGesture.Orbit:
+                            _cameras.Orbit(delta.x, delta.y);
+                            break;
+                        case ViewGesture.Pan:
+                            _cameras.Pan(delta.x, delta.y);
+                            break;
+                    }
+                }
+            }
+            else if (_viewGesture != ViewGesture.None)
+            {
+                EndViewDrag("release");
+                _viewGesture = ViewGesture.None;
+                _viewGestureButton = -1;
+            }
+
+            float scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                _cameras.Zoom(scroll);
+                if (_cameraDirector != null) _cameraDirector.NoteManual();
+            }
+        }
+
+        // Ctrl rather than Alt: Windows treats Alt+click as a window-menu/window-move gesture,
+        // so a player-window orbit bound to Alt loses or garbles the click before Unity sees it.
+        private static bool OrbitModifierHeld
+        {
+            get { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl); }
+        }
+
+        private void BeginViewDrag(ViewGesture gesture, int button, Vector2 mouse)
+        {
+            _viewGesture = gesture;
+            _viewGestureButton = button;
+            _viewDragging = false;
+            _viewGestureStart = mouse;
+            _viewGestureLast = mouse;
+        }
+
+        /// <summary>WASD/QE fly while the right button is held, matching the editor viewport.</summary>
+        private void FlyWithKeys()
+        {
+            Vector3 move = Vector3.zero;
+            if (Input.GetKey(KeyCode.W)) move.z += 1f;
+            if (Input.GetKey(KeyCode.S)) move.z -= 1f;
+            if (Input.GetKey(KeyCode.D)) move.x += 1f;
+            if (Input.GetKey(KeyCode.A)) move.x -= 1f;
+            if (Input.GetKey(KeyCode.E)) move.y += 1f;
+            if (Input.GetKey(KeyCode.Q)) move.y -= 1f;
+            if (move.sqrMagnitude <= 0f) return;
+            float speed = FlySpeedMetersPerSecond;
+            if ((Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) speed *= 2.5f;
+            _cameras.Move(move.normalized * (speed * Time.unscaledDeltaTime));
+        }
+
+        private void EndViewDrag(string reason)
+        {
+            if (!_viewDragging) return;
+            _viewDragging = false;
+            Camera active = _cameras != null ? _cameras.Active : null;
+            float yaw = _cameras != null ? _cameras.LookYaw : 0f;
+            float pitch = _cameras != null ? _cameras.LookPitch : 0f;
+            Debug.Log("[AIRoom] view drag ended mode=" + _viewGesture + " reason=" + reason +
+                      " pos=" + (active != null ? Format(active.transform.position) : "-") +
+                      " fov=" + (active != null ? active.fieldOfView.ToString("0.0") : "-") +
+                      " yaw=" + yaw.ToString("0.0") +
+                      " pitch=" + pitch.ToString("0.0") +
+                      " t=" + Time.realtimeSinceStartup.ToString("0.000"));
         }
 
         /// <summary>Hides the cursor after two idle seconds in fullscreen/borderless (editor-ui.md 5.1).</summary>
