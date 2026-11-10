@@ -126,8 +126,11 @@ namespace AIRoom.Unity
             public Vector3 Position;
         }
 
-        public CharacterView(Transform parent)
+        private readonly AIRoom.Core.SceneCharacterGrade _grade;
+
+        public CharacterView(Transform parent, AIRoom.Core.SceneCharacterGrade grade = null)
         {
+            _grade = grade;
             var root = new GameObject("Character");
             root.transform.SetParent(parent, false);
             _root = root.transform;
@@ -248,7 +251,7 @@ namespace AIRoom.Unity
                 _hips = hips;
                 _hipHeight = hips.position.y - _root.position.y;
                 CaptureRestPose();
-                CharacterLook.Apply(instance.Materials);
+                CharacterLook.Apply(instance.Materials, _grade);
                 ReportAvatarMaterials(instance);
                 BindFace(avatar);
 

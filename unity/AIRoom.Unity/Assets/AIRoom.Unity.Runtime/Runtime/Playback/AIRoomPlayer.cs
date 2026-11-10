@@ -327,7 +327,9 @@ namespace AIRoom.Unity
             _postFx = new PostFxRig();
             _postFx.Build(_package.Scene, _root);
 
-            _character = new CharacterView(_root);
+            _character = new CharacterView(_root, _package.Scene != null && _package.Scene.Grade != null
+                ? _package.Scene.Grade.Character
+                : null);
             _postFx.SetFocusTarget(FocusTarget);
             string avatarPath = ResolveAvatarPath(_package);
             if (!string.IsNullOrEmpty(avatarPath))
