@@ -32,8 +32,8 @@ namespace AIRoom.Unity
             _profile.name = "AIRoom Post FX";
 
             var bloom = _profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.3f);
-            bloom.threshold.Override(1.3f);
+            bloom.intensity.Override(0.18f);
+            bloom.threshold.Override(1.5f);
             bloom.scatter.Override(0.55f);
 
             var color = _profile.Add<ColorAdjustments>(true);
@@ -58,17 +58,20 @@ namespace AIRoom.Unity
             tonemapping.mode.Override(TonemappingMode.Neutral);
 
             var vignette = _profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.36f);
+            vignette.intensity.Override(0.28f);
             vignette.smoothness.Override(0.55f);
             vignette.color.Override(new Color(0.008f, 0.012f, 0.03f, 1f));
 
             _depthOfField = _profile.Add<DepthOfField>(true);
             _depthOfField.mode.Override(DepthOfFieldMode.Off);
             _depthOfField.focusDistance.Override(2.5f);
-            // F-number: 1.8 at portrait distance made the whole face a bokeh smear. 4.0 keeps the
-            // eyes sharp at 0.6 m while the room still falls off.
-            _depthOfField.aperture.Override(4.0f);
-            _depthOfField.focalLength.Override(55f);
+            // URP's Bokeh is a physical model: the subject keeps its face, hair and clothes sharp
+            // only when the f-number leaves enough depth. The reference recommends f/4-5.6 when
+            // the subject has depth; 50 mm at f/5.6 keeps a head-and-shoulders shot crisp and
+            // still separates the room.
+            _depthOfField.aperture.Override(5.6f);
+            _depthOfField.focalLength.Override(50f);
+            _depthOfField.highQualitySampling.Override(true);
             _depthOfField.bladeCount.Override(6);
             _depthOfField.bladeCurvature.Override(1f);
             _depthOfField.bladeRotation.Override(0f);
@@ -87,15 +90,28 @@ namespace AIRoom.Unity
                 _depthOfField.mode.Override(focusPoint != null ? DepthOfFieldMode.Bokeh : DepthOfFieldMode.Off);
         }
 
-        /// <summary>Re-focuses on the character head for the camera that is actually rendering.</summary>
-        public void UpdateFocus()
+        /// <summary>
+        /// Keeps bokeh on portrait shots only. Room, furniture and insert cameras stay fully
+        /// sharp: a shallow depth of field is a closeup convention, not a default for every view.
+        /// The camera must be passed in: in the player the shot camera is activated at runtime and
+        /// Camera.main is not guaranteed to resolve to it, which silently left the focus distance
+        /// at its default and smeared every closeup.
+        /// </summary>
+        public void UpdateFocus(bool allowBokeh, Camera camera)
         {
-            if (_depthOfField == null || _focusPoint == null) return;
-            Camera camera = Camera.main;
-            if (camera == null) return;
+            if (_depthOfField == null) return;
+            bool enabled = allowBokeh && _focusPoint != null && camera != null;
+            _depthOfField.mode.Override(enabled ? DepthOfFieldMode.Bokeh : DepthOfFieldMode.Off);
+            if (!enabled) return;
             Vector3 target = _focusPoint();
             _depthOfField.focusDistance.value =
                 Mathf.Max(0.1f, Vector3.Distance(camera.transform.position, target));
+        }
+
+        /// <summary>Focus distance in metres currently applied, for capture diagnostics.</summary>
+        public float FocusDistance
+        {
+            get { return _depthOfField != null ? _depthOfField.focusDistance.value : 0f; }
         }
 
         public void Dispose()

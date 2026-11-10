@@ -84,9 +84,38 @@ namespace AIRoom.Unity
             get { return _active >= 0 && _active < _cameras.Count ? _cameras[_active] : null; }
         }
 
+        /// <summary>
+        /// Authored aim point of the active camera. The playback camera's depth of field falls
+        /// back to it when the character is outside the shot.
+        /// </summary>
+        public Vector3 ActiveLookTarget
+        {
+            get
+            {
+                if (_active >= 0 && _active < _lookTargets.Count) return _lookTargets[_active];
+                Camera camera = Active;
+                return camera != null
+                    ? camera.transform.position + camera.transform.forward * DefaultOrbitDistance
+                    : Vector3.zero;
+            }
+        }
+
         public string ActiveLabel
         {
             get { return LabelAt(_active); }
+        }
+
+        /// <summary>Authored role of the active camera (wide, medium, closeup or insert).</summary>
+        public string ActiveRole
+        {
+            get
+            {
+                if (_active < 0 || _active >= _definitions.Count) return CameraRoles.Wide;
+                var definition = _definitions[_active];
+                return definition != null && !string.IsNullOrEmpty(definition.Role)
+                    ? definition.Role
+                    : CameraRoles.Wide;
+            }
         }
 
         /// <summary>Label for one camera; the active camera keeps the same label on the wall.</summary>

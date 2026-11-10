@@ -324,7 +324,7 @@ namespace AIRoom.Unity
             _postFx.Build(_package.Scene, _root);
 
             _character = new CharacterView(_root);
-            _postFx.SetFocusTarget(() => _character != null ? _character.FocusPoint : Vector3.zero);
+            _postFx.SetFocusTarget(FocusTarget);
             string avatarPath = ResolveAvatarPath(_package);
             if (!string.IsNullOrEmpty(avatarPath))
             {
@@ -730,7 +730,10 @@ namespace AIRoom.Unity
                 _resnap = false;
                 _character.Apply(_snapshot, _package.Room, _scene, _cameras, snap ? 0f : delta, snap);
             }
-            if (_postFx != null) _postFx.UpdateFocus();
+            if (_postFx != null)
+                _postFx.UpdateFocus(
+                    _cameras != null && _cameras.ActiveRole == CameraRoles.Closeup,
+                    _cameras != null ? _cameras.Active : null);
 
             float elapsed = Time.realtimeSinceStartup - _startedAt;
             if (!_autoPauseDone && _ready && !LoadingPresentationActive &&
@@ -907,6 +910,27 @@ namespace AIRoom.Unity
         private IEnumerator CaptureAndQuit(float elapsed)
         {
             yield return new WaitForEndOfFrame();
+            // Acceptance captures frame an author's camera around the character; log the camera
+            // pose and where the subject lands so a mis-framed shot can be diagnosed from the
+            // player log instead of from the picture alone.
+            Camera active = _cameras != null ? _cameras.Active : null;
+            if (active != null)
+            {
+                string subject = "none";
+                if (_character != null && _character.Root != null)
+                {
+                    Vector3 head = _character.FocusPoint;
+                    Vector3 viewport = active.WorldToViewportPoint(head);
+                    subject = "root=" + _character.Root.position.ToString("0.00") +
+                              " head=" + head.ToString("0.00") +
+                              " viewport=" + viewport.ToString("0.000");
+                }
+                Debug.Log("[AIRoom] CAPTURE camera=" + active.transform.position.ToString("0.00") +
+                          " forward=" + active.transform.forward.ToString("0.000") +
+                          " role=" + (_cameras != null ? _cameras.ActiveRole : "?") +
+                          " focus=" + (_postFx != null ? _postFx.FocusDistance.ToString("0.00") : "?") +
+                          " subject " + subject);
+            }
             string path = Path.GetFullPath(_options.CapturePath);
             string directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
@@ -1892,14 +1916,38 @@ namespace AIRoom.Unity
         }
 
         /// <summary>
-        /// A project folder legitimately lacks a manifest file list. Everything else means the
-        /// package is malformed or its bytes do not match the manifest, so it must not be rendered.
+        /// Photography focus follows the active shot: the character's head while the shot frames
+        /// her, otherwise the camera's authored aim point. Keeping the focus pinned to the
+        /// character turned every desk and sofa camera into an unintended bokeh shot.
+        /// </summary>
+        private Vector3 FocusTarget()
+        {
+            Camera camera = _cameras != null ? _cameras.Active : null;
+            if (camera != null && _character != null && _character.HasAvatar)
+            {
+                Vector3 head = _character.FocusPoint;
+                Vector3 viewport = camera.WorldToViewportPoint(head);
+                if (viewport.z > 0f &&
+                    viewport.x > -0.1f && viewport.x < 1.1f &&
+                    viewport.y > -0.1f && viewport.y < 1.1f)
+                    return head;
+            }
+            return _cameras != null ? _cameras.ActiveLookTarget : Vector3.zero;
+        }
+
+        /// <summary>
+        /// A project folder legitimately lacks a manifest file list, and editors leave stray files
+        /// (backups, OS metadata) behind. Everything else means the package is malformed or its
+        /// bytes do not match the manifest, so it must not be rendered.
         /// </summary>
         private static bool IsFatal(PackageIssue issue)
         {
             if (issue == null) return false;
             if (string.Equals(issue.Code, PackageIssueCodes.FileNotListed, StringComparison.Ordinal)) return false;
             if (string.Equals(issue.Code, PackageIssueCodes.SceneMissing, StringComparison.Ordinal)) return false;
+            // Stray files never get loaded, so an unsupported extension cannot break playback.
+            // Import and export keep validating strictly; only the playback gate is relaxed.
+            if (string.Equals(issue.Code, PackageIssueCodes.UnknownType, StringComparison.Ordinal)) return false;
             // A bad clip map only disables clip playback; the room still plays with procedural poses.
             if (string.Equals(issue.Code, PackageIssueCodes.ClipManifestInvalid, StringComparison.Ordinal)) return false;
             return true;
