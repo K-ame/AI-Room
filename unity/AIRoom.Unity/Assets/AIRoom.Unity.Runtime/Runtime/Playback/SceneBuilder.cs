@@ -15,6 +15,8 @@ namespace AIRoom.Unity
         public Transform Root;
         public readonly Dictionary<string, Transform> Instances = new Dictionary<string, Transform>(StringComparer.Ordinal);
         public readonly Dictionary<string, Vector3> Pivots = new Dictionary<string, Vector3>(StringComparer.Ordinal);
+        /// <summary>Author-assigned semantic roles (room_shell, floor) keyed by instance id.</summary>
+        public readonly Dictionary<string, string> Roles = new Dictionary<string, string>(StringComparer.Ordinal);
         /// <summary>Lights the author marked as shadow casters; runtime graphics can switch them off.</summary>
         public readonly List<Light> ShadowCastingLights = new List<Light>();
         public readonly List<string> Warnings = new List<string>();
@@ -173,15 +175,9 @@ namespace AIRoom.Unity
             transform.localScale = ToVector(instance.Scale, 1f);
             result.Instances[key] = transform;
             result.Pivots[key] = transform.position;
+            if (!string.IsNullOrEmpty(instance.Role)) result.Roles[key] = instance.Role;
 
-            if (string.Equals(key, "room_shell", StringComparison.Ordinal))
-            {
-                BuildRoomShell(transform);
-            }
-            else
-            {
-                BuildInstanceContent(instance, transform, result);
-            }
+            BuildInstanceContent(instance, transform, result);
 
             go.SetActive(instance.Visible);
             _visiting.Remove(key);
@@ -354,28 +350,6 @@ namespace AIRoom.Unity
             Material material = MaterialLibrary.CreateLit("AIRoomProxy", color, 1f - roughness, metallic);
             if (material != null) cube.GetComponent<Renderer>().sharedMaterial = material;
             result.Proxies++;
-        }
-
-        private void BuildRoomShell(Transform root)
-        {
-            Color floor = Rgb(45, 39, 34);
-            Color wall = Rgb(56, 58, 64);
-            CreateBox(root, "Floor", new Vector3(2.0f, -0.02f, 1.8f), new Vector3(5.8f, 0.08f, 4.6f), floor);
-            CreateBox(root, "BackWall", new Vector3(2.0f, 1.5f, -0.2f), new Vector3(5.8f, 3.0f, 0.12f), wall);
-            CreateBox(root, "SideWall", new Vector3(-0.92f, 1.5f, 1.8f), new Vector3(0.12f, 3.0f, 4.6f), wall);
-        }
-
-        private static void CreateBox(Transform parent, string name, Vector3 center, Vector3 size, Color color)
-        {
-            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cube.name = name;
-            Collider collider = cube.GetComponent<Collider>();
-            if (collider != null) UnityEngine.Object.Destroy(collider);
-            cube.transform.SetParent(parent, false);
-            cube.transform.localPosition = center;
-            cube.transform.localScale = size;
-            Material material = MaterialLibrary.CreateLit("AIRoomShell", color, 0.35f, 0f);
-            if (material != null) cube.GetComponent<Renderer>().sharedMaterial = material;
         }
 
         // ---- lights and environment ----------------------------------------
