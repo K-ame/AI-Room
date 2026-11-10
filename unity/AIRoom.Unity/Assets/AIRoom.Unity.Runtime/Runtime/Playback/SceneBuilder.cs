@@ -414,7 +414,7 @@ namespace AIRoom.Unity
                 created++;
             }
 
-            if (created > 4)
+            if (created > 8)
                 result.Warnings.Add(PlayerText.F("player.warn.lightBudget", ("count", created)));
         }
 

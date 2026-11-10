@@ -1002,7 +1002,7 @@
   "player.warn.parentMissing": "Parent instance {parent} not found: {key}",
   "player.warn.parentFailed": "Could not create the parent instance: {key}",
   "player.warn.sky": "Environment sky textures are not wired up yet: {sky}",
-  "player.warn.lightBudget": "The room has {count} dynamic lights; the URP budget is the main light plus 4 additional lights.",
+  "player.warn.lightBudget": "The room has {count} dynamic lights; the URP budget is the main light plus 8 additional lights.",
   "player.warn.noScene": "This room has no scene.airoom.json; it will play with an empty scene.",
   "player.warn.clipsSchema": "The clips.airoom.json schema is not supported.",
   "player.warn.clipsUnreadable": "Could not read clips.airoom.json: {message}",

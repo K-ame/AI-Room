@@ -1002,7 +1002,7 @@
   "player.warn.parentMissing": "부모 인스턴스 {parent}를 찾을 수 없습니다: {key}",
   "player.warn.parentFailed": "부모 인스턴스를 만들 수 없습니다: {key}",
   "player.warn.sky": "환경 sky 텍스처는 아직 지원되지 않습니다: {sky}",
-  "player.warn.lightBudget": "룸에 동적 조명이 {count}개 있어 URP 예산(메인 라이트 + 추가 4개)을 초과합니다.",
+  "player.warn.lightBudget": "룸에 동적 조명이 {count}개 있어 URP 예산(메인 라이트 + 추가 8개)을 초과합니다.",
   "player.warn.noScene": "이 룸에는 scene.airoom.json이 없어 빈 씬으로 재생합니다.",
   "player.warn.clipsSchema": "clips.airoom.json 스키마는 지원되지 않습니다.",
   "player.warn.clipsUnreadable": "clips.airoom.json을 읽을 수 없습니다: {message}",

@@ -1002,7 +1002,7 @@
   "player.warn.parentMissing": "找不到父例項 {parent}：{key}",
   "player.warn.parentFailed": "父例項無法建立：{key}",
   "player.warn.sky": "環境 sky 貼圖尚未接入：{sky}",
-  "player.warn.lightBudget": "房間有 {count} 盞動態燈，超出 URP 主光 + 4 盞附加光的預算。",
+  "player.warn.lightBudget": "房間有 {count} 盞動態燈，超出 URP 主光 + 8 盞附加光的預算。",
   "player.warn.noScene": "這個房間沒有 scene.airoom.json，將以空場景播放。",
   "player.warn.clipsSchema": "clips.airoom.json 的 schema 不受支援。",
   "player.warn.clipsUnreadable": "clips.airoom.json 無法讀取：{message}",

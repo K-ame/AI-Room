@@ -1002,7 +1002,7 @@
   "player.warn.parentMissing": "親インスタンス {parent} が見つかりません：{key}",
   "player.warn.parentFailed": "親インスタンスを作成できません：{key}",
   "player.warn.sky": "環境の sky テクスチャは未対応です：{sky}",
-  "player.warn.lightBudget": "ルームに動的ライトが {count} 基あり、URP の上限（メインライト + 追加 4 基）を超えています。",
+  "player.warn.lightBudget": "ルームに動的ライトが {count} 基あり、URP の上限（メインライト + 追加 8 基）を超えています。",
   "player.warn.noScene": "このルームには scene.airoom.json がないため、空のシーンで再生します。",
   "player.warn.clipsSchema": "clips.airoom.json のスキーマは未対応です。",
   "player.warn.clipsUnreadable": "clips.airoom.json を読み込めません：{message}",

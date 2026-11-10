@@ -1002,7 +1002,7 @@
   "player.warn.parentMissing": "找不到父实例 {parent}：{key}",
   "player.warn.parentFailed": "父实例无法创建：{key}",
   "player.warn.sky": "环境 sky 贴图尚未接入：{sky}",
-  "player.warn.lightBudget": "房间有 {count} 盏动态灯，超出 URP 主光 + 4 盏附加光的预算。",
+  "player.warn.lightBudget": "房间有 {count} 盏动态灯，超出 URP 主光 + 8 盏附加光的预算。",
   "player.warn.noScene": "这个房间没有 scene.airoom.json，将以空场景播放。",
   "player.warn.clipsSchema": "clips.airoom.json 的 schema 不受支持。",
   "player.warn.clipsUnreadable": "clips.airoom.json 无法读取：{message}",
