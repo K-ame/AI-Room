@@ -614,6 +614,12 @@ namespace AIRoom.Tests
             room.Performances[0].Expression.Name = "aa";
             Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "不能绑定播放器程序化通道");
 
+            room.Performances[0].Expression.Name = "Blink_L";               // VRM 0.x spelling
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "不能绑定播放器程序化通道");
+
+            room.Performances[0].Expression.Name = "Look_Up";               // separators are ignored
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "不能绑定播放器程序化通道");
+
             room.Performances[0].Expression.Name = " ";
             Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "expression.name 不能为空");
 

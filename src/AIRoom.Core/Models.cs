@@ -180,21 +180,36 @@ namespace AIRoom.Core
 
         public static readonly string[] Presets = { Happy, Angry, Sad, Relaxed, Surprised, Neutral };
 
-        /// <summary>Channels the player drives itself (blink, mouth shapes, eye look). Lower-case for comparison.</summary>
+        /// <summary>
+        /// Channels the player drives itself (blink, mouth shapes, eye look), normalized:
+        /// lower-case with separators removed. Both VRM 0.x and 1.0 spellings are listed.
+        /// </summary>
         public static readonly string[] ReservedChannels =
         {
-            "blink", "blinkleft", "blinkright",
+            "blink", "blinkl", "blinkr", "blinkleft", "blinkright",
+            "a", "i", "u", "e", "o",
             "aa", "ih", "ou", "ee", "oh",
             "lookup", "lookdown", "lookleft", "lookright"
         };
 
+        /// <summary>True when the name matches a procedural channel; ignores case, '_', '-' and spaces.</summary>
         public static bool IsReservedChannel(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            string lower = name.ToLowerInvariant();
+            string normalized = NormalizeChannel(name);
             foreach (string channel in ReservedChannels)
-                if (string.Equals(channel, lower, System.StringComparison.Ordinal)) return true;
+                if (string.Equals(channel, normalized, System.StringComparison.Ordinal)) return true;
             return false;
+        }
+
+        private static string NormalizeChannel(string name)
+        {
+            string lower = name.ToLowerInvariant()
+                .Replace("_", string.Empty)
+                .Replace("-", string.Empty)
+                .Replace(".", string.Empty)
+                .Replace(" ", string.Empty);
+            return lower;
         }
     }
 

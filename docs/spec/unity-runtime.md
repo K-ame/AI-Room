@@ -55,6 +55,15 @@
 - 未知 clip id、缺失资产或 animation 名称不存在时，每个组合只警告一次并回退到程序化姿势；这些警告不改变世界状态。
 - 没有 clip 命中时，身体仍有常驻的程序化 idle：约 4.8 s 周期的呼吸（脊柱与胸腔合计 < 1°）以及站姿/靠姿的手臂微摆（8.5 s 周期）；坐姿双手留在桌面，不做手臂摆动。姿势每帧从 rest pose 重建后叠加，幅度不累积；clip 播放与走路期间由各自的表现接管，不叠加。
 
+### 4.1.1 面部通道（表情、眨眼、张嘴）
+
+- Avatar 加载后按其代际绑定表情控制器：VRM 0.x 用根节点上的 `VRMBlendShapeProxy`，VRM 1.0 用 `Vrm10Instance.Runtime.Expression`；两者都没有时记录一次日志并停用面部通道，播放继续。
+- 每帧驱动四类通道：眨眼（`Blink`）、表情（预设或自定义形态键）、说话嘴形（0.x 的 `A`/`O`，1.0 的 `aa`/`oh`）、以及段内表演的 `expression`。眨眼与嘴形独立叠加在表情之上。
+- 时序全部来自 `AIRoom.Presentation.FacialExpressionMapper`，播放器不另写一套阈值：emote 表情保持 2.4 s、淡入淡出 0.18 s、眨眼间隔 2.2–4.8 s、嘴形时长 `clamp(字符数 × 0.09, 1.2, 3.5)` s。`say` 只驱动张嘴节奏，不读音频、不做音素对齐。
+- `emote` / `say` 是 0 秒段，播放器只在快照的 `self.last_emotion_at` / `self.last_say_at` 发生变化时触发；打开播放器时已有时间戳只作为基线，不补播。
+- 表情优先级：段内 `expression` > 最近一次 emote（2.4 s 内）> 中性。模型没有对应形态键时静默跳过；VRM 0.x 没有惊讶预设，`surprised` 按自定义形态键名查找。
+- 每帧调用使用预分配的列表与结构体，不产生托管分配；VRM 1.0 的 `SetWeight` 只接受模型已定义的键。
+
 ### 4.2 UI 文案与本地化
 
 - 播放器与编辑器视口的 UI 文案（暂停层、加载卡、错误卡、桌宠/壁纸菜单）全部来自 `Resources/AIRoomStrings/<language>.json`；这些文件是 Shell `Localization/<language>/Strings.json` 的生成副本，由 `tools/export-unity-strings.py` 同步，`X-I18N-02` 逐键断言两边一致。
@@ -194,6 +203,7 @@ Shell 以 ≤ 60 Hz 节流发送 `camera`，读回最多 30 Hz；`reload` 去抖
 - 播放端镜头导演：快照差异驱动 cue 切镜，默认停在 primary，手动机位在下一次世界事件前优先；
 - 播放端音频：环境音淡入淡出、房间音效与表演 `sounds[]` 的 start/end/gaze/state/micro 触发、全局音量与静音（`M`、`-`/`=`，跨会话保存）；当前为 2D 混音；
 - VRM Avatar 加载、坐/躺/靠姿态与腿部 IK、视线、程序化走路、常驻呼吸与手臂微摆；
+- 面部通道：程序化眨眼、段内表情绑定、emote 情绪表情与 say 说话嘴形（VRM 0.x 与 1.0 双代际）；
 - 表演绑定的身体 clip：`clips.airoom.json` 解析、Avatar 资产与外部资产的 legacy 采样、交叉淡化与姿态/IK 合成（ADR-0024）；
 - 窗口表面播放、暂停、机位切换、观察者上报与截图验证；
 - 监控墙：最多 9 路机位同屏，窗口与壁纸面共用同一套无缝布局；点击画面切换活动机位；`V`（窗口）或 `Ctrl+Alt+V`（壁纸）切换；
@@ -206,4 +216,4 @@ Shell 以 ≤ 60 Hz 节流发送 `camera`，读回最多 30 Hz；`reload` 去抖
 
 未实现：
 
-- 口型、表情/眨眼轨道与动画事件；
+- 动画事件（clip 内的回调点）；

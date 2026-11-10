@@ -167,8 +167,8 @@ In addition, if `Queue`, `Pending`, or `Current` already contains an `approach_c
 | `use` | If `!SamePlace`, first a **silent** `travel` segment; then a `use` segment: `Verb` is the affordance's verb, `ObjectId` is the object id, duration is `duration_min ?? affordance.DefaultDurationMin ?? DefaultUseMin` minutes, **interruptible**; apply the pose at the start (anchor posture); apply the affordance's `Sets` on completion |
 | `idle` | If `!SamePlace`, first a silent `travel`; then an `idle` segment: `Verb = "idle"`, `ObjectId` is the id of `at` (without at, the id of the current object or zone), duration is `duration_min ?? DefaultIdleMin` minutes, **interruptible**; apply the pose at the start (standing posture for `stand`, otherwise the corresponding anchor posture) |
 | `look` | One `look` segment: duration `hold_s ?? DefaultLookS` seconds, **interruptible**; `Gaze = target` at the start, `Gaze = null` when it ends or is interrupted; no pose change |
-| `emote` | One 0-second `emote` segment: on completion `LastEmotion = emotion` (trimmed, case preserved) |
-| `say` | One 0-second `say` segment |
+| `emote` | One 0-second `emote` segment: on completion `LastEmotion = emotion` (trimmed, case preserved), `LastEmotionIntensity = intensity` (null when absent) and `LastEmotionAt = segment end` |
+| `say` | One 0-second `say` segment: on completion `LastSayText = text` (trimmed) and `LastSayAt = segment end` |
 | `approach_camera` | If `!SamePlace`, first a silent `travel` to `camera:{id}`; then an `approach_hold` segment: `Verb = "approach_camera"`, `ObjectId` is the camera id, duration is `hold_s ?? DefaultHoldS` seconds, **not interruptible**, at the start `Gaze = "camera"` and record `LastCameraApproach = segment start time` |
 
 ### 6.3 When poses are applied
@@ -267,6 +267,8 @@ The rejection message starts with `untrusted_text: ` and names the field. This w
 `ExportSnapshot()` returns a **deep copy** of the current state; `ImportSnapshot(s)` replaces the state with it. If `s.RoomId` differs from the room id → throw `ArgumentException`. After a round trip (export, then import into a new `World` with the same room and clock), the output of `Observe()` must be field-for-field identical to the original, and subsequent time advancement must produce identical results.
 
 After `ImportSnapshot`, the Host's `StateStore.TryLoad` calls `AbandonPlan()` once (§4, R-TIME-4): after a restart, the character state, object states, and log are retained, but plans submitted before shutdown are not replayed.
+
+`SelfState` carries `last_emotion`, `last_emotion_intensity`, `last_emotion_at`, `last_say_text` and `last_say_at`, so playback can react to zero-second segments it would otherwise never see (`emote` and `say` complete instantly, R-TIME-2). Legacy snapshots without these fields import normally with them null; playback treats null as "no recent emote/say" and does not replay anything at startup.
 
 `WorldSnapshot.Schema` is `"airoom.state/1"` (`SnapshotSchemas.Current`), and `Revision` is saved along with it. Import rules:
 
