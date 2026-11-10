@@ -60,11 +60,13 @@ Shader "AIRoom/Toon"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _ALPHATEST_ON
             #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/AmbientOcclusion.hlsl"
             #include "AIRoomToonInput.hlsl"
 
             struct Attributes
@@ -168,7 +170,13 @@ Shader "AIRoom/Toon"
 
                 // Ambient comes from the look profile alone; sampling the scene
                 // probe here double-counts the environment and washes shadows out.
-                float3 ambient = albedo.rgb * _AmbientColor.rgb * _AmbientIntensity;
+                // Screen-space AO must still apply to it: the renderer feature was enabled
+                // but this shader ignored the occlusion texture, so furniture floated and
+                // the room read flat.
+                AmbientOcclusionFactor aoFactor =
+                    GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(input.positionCS));
+                float3 ambient = albedo.rgb * _AmbientColor.rgb * _AmbientIntensity *
+                                 aoFactor.indirectAmbientOcclusion;
                 float3 color = ambient;
 
                 Light mainLight = GetMainLight(input.shadowCoord);
@@ -183,7 +191,8 @@ Shader "AIRoom/Toon"
                 {
                     Light light = GetAdditionalLight(index, input.positionWS);
                     float attenuation = light.distanceAttenuation * light.shadowAttenuation;
-                    color += SmoothDiffuse(albedo.rgb, normalWS, light.direction, light.color, attenuation);
+                    color += SmoothDiffuse(albedo.rgb, normalWS, light.direction, light.color, attenuation) *
+                             lerp(1.0, aoFactor.directAmbientOcclusion, 0.5);
                 }
                 #endif
 
