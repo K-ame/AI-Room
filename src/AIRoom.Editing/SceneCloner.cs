@@ -13,8 +13,94 @@ namespace AIRoom.Editing
             {
                 Schema = scene.Schema,
                 Environment = Environment(scene.Environment),
+                Look = Look(scene.Look),
+                Grade = Grade(scene.Grade),
                 Instances = List(scene.Instances, Instance),
                 Lights = List(scene.Lights, Light)
+            };
+        }
+
+        internal static SceneLook Look(SceneLook look)
+        {
+            if (look == null) return null;
+            return new SceneLook
+            {
+                ShadowColor = look.ShadowColor,
+                ShadowThreshold = look.ShadowThreshold,
+                ShadowSoftness = look.ShadowSoftness,
+                RimColor = look.RimColor,
+                RimPower = look.RimPower,
+                RimIntensity = look.RimIntensity,
+                SpecColor = look.SpecColor,
+                SpecIntensity = look.SpecIntensity,
+                SpecThreshold = look.SpecThreshold,
+                SpecSoftness = look.SpecSoftness,
+                SpecPower = look.SpecPower,
+                OutlineColor = look.OutlineColor,
+                OutlineWidth = look.OutlineWidth,
+                AmbientColor = look.AmbientColor,
+                AmbientIntensity = look.AmbientIntensity
+            };
+        }
+
+        internal static SceneGrade Grade(SceneGrade grade)
+        {
+            if (grade == null) return null;
+            return new SceneGrade
+            {
+                Post = Post(grade.Post),
+                Character = Character(grade.Character)
+            };
+        }
+
+        private static ScenePostGrade Post(ScenePostGrade post)
+        {
+            if (post == null) return null;
+            return new ScenePostGrade
+            {
+                BloomIntensity = post.BloomIntensity,
+                BloomThreshold = post.BloomThreshold,
+                BloomScatter = post.BloomScatter,
+                BlackLift = post.BlackLift,
+                SplitShadowColor = post.SplitShadowColor,
+                SplitHighlightColor = post.SplitHighlightColor,
+                SplitBalance = post.SplitBalance,
+                WhiteTemperature = post.WhiteTemperature,
+                WhiteTint = post.WhiteTint,
+                Contrast = post.Contrast,
+                Saturation = post.Saturation,
+                ColorFilter = post.ColorFilter,
+                VignetteIntensity = post.VignetteIntensity,
+                VignetteSmoothness = post.VignetteSmoothness,
+                VignetteColor = post.VignetteColor,
+                GrainIntensity = post.GrainIntensity,
+                GrainResponse = post.GrainResponse,
+                ChromaticAberration = post.ChromaticAberration,
+                LensDistortion = post.LensDistortion,
+                DofAperture = post.DofAperture,
+                DofFocalLength = post.DofFocalLength
+            };
+        }
+
+        private static SceneCharacterGrade Character(SceneCharacterGrade character)
+        {
+            if (character == null) return null;
+            return new SceneCharacterGrade
+            {
+                ShadeClothColor = character.ShadeClothColor,
+                ShadeHairColor = character.ShadeHairColor,
+                ShadeFaceColor = character.ShadeFaceColor,
+                FaceTint = character.FaceTint,
+                ShadeToony = character.ShadeToony,
+                ShadeShift = character.ShadeShift,
+                FaceToony = character.FaceToony,
+                FaceShift = character.FaceShift,
+                RimColor = character.RimColor,
+                RimPower = character.RimPower,
+                RimLift = character.RimLift,
+                OutlineColor = character.OutlineColor,
+                OutlineBodyScale = character.OutlineBodyScale,
+                OutlineHairScale = character.OutlineHairScale
             };
         }
 

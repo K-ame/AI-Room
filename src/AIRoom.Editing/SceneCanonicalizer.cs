@@ -30,6 +30,8 @@ namespace AIRoom.Editing
             if (left == null || right == null) return false;
 
             if (left.Schema != right.Schema || !EqEnvironment(left.Environment, right.Environment)) return false;
+            if (!EqLook(left.Look, right.Look)) return false;
+            if (!EqGrade(left.Grade, right.Grade)) return false;
             if (!EqList(left.Instances, right.Instances, EqInstance)) return false;
             return EqList(left.Lights, right.Lights, EqLight);
         }
@@ -62,6 +64,57 @@ namespace AIRoom.Editing
                 if (scene.Environment.Fog != null)
                     scene.Environment.Fog.Density = Round(scene.Environment.Fog.Density);
                 scene.Environment.Exposure = Round(scene.Environment.Exposure);
+            }
+
+            if (scene.Look != null)
+            {
+                scene.Look.ShadowThreshold = Round(scene.Look.ShadowThreshold);
+                scene.Look.ShadowSoftness = Round(scene.Look.ShadowSoftness);
+                scene.Look.RimPower = Round(scene.Look.RimPower);
+                scene.Look.RimIntensity = Round(scene.Look.RimIntensity);
+                scene.Look.SpecIntensity = Round(scene.Look.SpecIntensity);
+                scene.Look.SpecThreshold = Round(scene.Look.SpecThreshold);
+                scene.Look.SpecSoftness = Round(scene.Look.SpecSoftness);
+                scene.Look.SpecPower = Round(scene.Look.SpecPower);
+                scene.Look.OutlineWidth = Round(scene.Look.OutlineWidth);
+                scene.Look.AmbientIntensity = Round(scene.Look.AmbientIntensity);
+            }
+
+            if (scene.Grade != null)
+            {
+                ScenePostGrade post = scene.Grade.Post;
+                if (post != null)
+                {
+                    post.BloomIntensity = Round(post.BloomIntensity);
+                    post.BloomThreshold = Round(post.BloomThreshold);
+                    post.BloomScatter = Round(post.BloomScatter);
+                    post.BlackLift = Round(post.BlackLift);
+                    post.SplitBalance = Round(post.SplitBalance);
+                    post.WhiteTemperature = Round(post.WhiteTemperature);
+                    post.WhiteTint = Round(post.WhiteTint);
+                    post.Contrast = Round(post.Contrast);
+                    post.Saturation = Round(post.Saturation);
+                    post.VignetteIntensity = Round(post.VignetteIntensity);
+                    post.VignetteSmoothness = Round(post.VignetteSmoothness);
+                    post.GrainIntensity = Round(post.GrainIntensity);
+                    post.GrainResponse = Round(post.GrainResponse);
+                    post.ChromaticAberration = Round(post.ChromaticAberration);
+                    post.LensDistortion = Round(post.LensDistortion);
+                    post.DofAperture = Round(post.DofAperture);
+                    post.DofFocalLength = Round(post.DofFocalLength);
+                }
+                SceneCharacterGrade character = scene.Grade.Character;
+                if (character != null)
+                {
+                    character.ShadeToony = Round(character.ShadeToony);
+                    character.ShadeShift = Round(character.ShadeShift);
+                    character.FaceToony = Round(character.FaceToony);
+                    character.FaceShift = Round(character.FaceShift);
+                    character.RimPower = Round(character.RimPower);
+                    character.RimLift = Round(character.RimLift);
+                    character.OutlineBodyScale = Round(character.OutlineBodyScale);
+                    character.OutlineHairScale = Round(character.OutlineHairScale);
+                }
             }
 
             foreach (var instance in scene.Instances ?? new List<SceneInstance>())
@@ -130,6 +183,81 @@ namespace AIRoom.Editing
             if (ReferenceEquals(a, b)) return true;
             if (a == null || b == null) return false;
             return a.Color == b.Color && Nullable.Equals(a.Density, b.Density);
+        }
+
+        private static bool EqLook(SceneLook a, SceneLook b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return a.ShadowColor == b.ShadowColor
+                && Nullable.Equals(a.ShadowThreshold, b.ShadowThreshold)
+                && Nullable.Equals(a.ShadowSoftness, b.ShadowSoftness)
+                && a.RimColor == b.RimColor
+                && Nullable.Equals(a.RimPower, b.RimPower)
+                && Nullable.Equals(a.RimIntensity, b.RimIntensity)
+                && a.SpecColor == b.SpecColor
+                && Nullable.Equals(a.SpecIntensity, b.SpecIntensity)
+                && Nullable.Equals(a.SpecThreshold, b.SpecThreshold)
+                && Nullable.Equals(a.SpecSoftness, b.SpecSoftness)
+                && Nullable.Equals(a.SpecPower, b.SpecPower)
+                && a.OutlineColor == b.OutlineColor
+                && Nullable.Equals(a.OutlineWidth, b.OutlineWidth)
+                && a.AmbientColor == b.AmbientColor
+                && Nullable.Equals(a.AmbientIntensity, b.AmbientIntensity);
+        }
+
+        private static bool EqGrade(SceneGrade a, SceneGrade b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return EqPost(a.Post, b.Post) && EqCharacter(a.Character, b.Character);
+        }
+
+        private static bool EqPost(ScenePostGrade a, ScenePostGrade b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return Nullable.Equals(a.BloomIntensity, b.BloomIntensity)
+                && Nullable.Equals(a.BloomThreshold, b.BloomThreshold)
+                && Nullable.Equals(a.BloomScatter, b.BloomScatter)
+                && Nullable.Equals(a.BlackLift, b.BlackLift)
+                && a.SplitShadowColor == b.SplitShadowColor
+                && a.SplitHighlightColor == b.SplitHighlightColor
+                && Nullable.Equals(a.SplitBalance, b.SplitBalance)
+                && Nullable.Equals(a.WhiteTemperature, b.WhiteTemperature)
+                && Nullable.Equals(a.WhiteTint, b.WhiteTint)
+                && Nullable.Equals(a.Contrast, b.Contrast)
+                && Nullable.Equals(a.Saturation, b.Saturation)
+                && a.ColorFilter == b.ColorFilter
+                && Nullable.Equals(a.VignetteIntensity, b.VignetteIntensity)
+                && Nullable.Equals(a.VignetteSmoothness, b.VignetteSmoothness)
+                && a.VignetteColor == b.VignetteColor
+                && Nullable.Equals(a.GrainIntensity, b.GrainIntensity)
+                && Nullable.Equals(a.GrainResponse, b.GrainResponse)
+                && Nullable.Equals(a.ChromaticAberration, b.ChromaticAberration)
+                && Nullable.Equals(a.LensDistortion, b.LensDistortion)
+                && Nullable.Equals(a.DofAperture, b.DofAperture)
+                && Nullable.Equals(a.DofFocalLength, b.DofFocalLength);
+        }
+
+        private static bool EqCharacter(SceneCharacterGrade a, SceneCharacterGrade b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            return a.ShadeClothColor == b.ShadeClothColor
+                && a.ShadeHairColor == b.ShadeHairColor
+                && a.ShadeFaceColor == b.ShadeFaceColor
+                && a.FaceTint == b.FaceTint
+                && Nullable.Equals(a.ShadeToony, b.ShadeToony)
+                && Nullable.Equals(a.ShadeShift, b.ShadeShift)
+                && Nullable.Equals(a.FaceToony, b.FaceToony)
+                && Nullable.Equals(a.FaceShift, b.FaceShift)
+                && a.RimColor == b.RimColor
+                && Nullable.Equals(a.RimPower, b.RimPower)
+                && Nullable.Equals(a.RimLift, b.RimLift)
+                && a.OutlineColor == b.OutlineColor
+                && Nullable.Equals(a.OutlineBodyScale, b.OutlineBodyScale)
+                && Nullable.Equals(a.OutlineHairScale, b.OutlineHairScale);
         }
 
         private static bool EqInstance(SceneInstance a, SceneInstance b)

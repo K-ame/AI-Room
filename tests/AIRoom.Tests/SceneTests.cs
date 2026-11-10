@@ -413,6 +413,152 @@ namespace AIRoom.Tests
             }
         }
 
+        [Spec("SC-01", "look and grade survive canonicalization")]
+        public void LookAndGradeRoundTrip()
+        {
+            var scene = Scene();
+            scene.Look = new SceneLook
+            {
+                ShadowColor = "#98a2cc",
+                ShadowThreshold = 0.38f,
+                AmbientColor = "#7c8499",
+                AmbientIntensity = 0.75f
+            };
+            scene.Grade = new SceneGrade
+            {
+                Post = new ScenePostGrade
+                {
+                    BloomIntensity = 0.85f,
+                    BlackLift = 0.0045f,
+                    SplitShadowColor = "#7c899b",
+                    SplitBalance = -8f,
+                    LensDistortion = 0.16f,
+                    DofAperture = 5.6f
+                },
+                Character = new SceneCharacterGrade
+                {
+                    ShadeClothColor = "#c5c0df",
+                    ShadeToony = 0.85f,
+                    RimColor = "#95b8d7",
+                    OutlineBodyScale = 0.004f
+                }
+            };
+
+            var normalized = SceneCanonicalizer.Normalize(scene);
+            Assert.NotNull(normalized.Look, "canonicalization dropped the look block");
+            Assert.NotNull(normalized.Grade, "canonicalization dropped the grade block");
+            Assert.Equal("#98a2cc", normalized.Look.ShadowColor);
+            Assert.Equal("#c5c0df", normalized.Grade.Character.ShadeClothColor);
+            Assert.True(SceneCanonicalizer.AreEqual(scene, normalized), "normalization must preserve look and grade");
+
+            var copy = Scene();
+            copy.Look = new SceneLook
+            {
+                ShadowColor = "#98a2cc",
+                ShadowThreshold = 0.38f,
+                AmbientColor = "#7c8499",
+                AmbientIntensity = 0.75f
+            };
+            copy.Grade = new SceneGrade
+            {
+                Post = new ScenePostGrade
+                {
+                    BloomIntensity = 0.85f,
+                    BlackLift = 0.0045f,
+                    SplitShadowColor = "#7c899b",
+                    SplitBalance = -8f,
+                    LensDistortion = 0.16f,
+                    DofAperture = 5.6f
+                },
+                Character = new SceneCharacterGrade
+                {
+                    ShadeClothColor = "#c5c0df",
+                    ShadeToony = 0.85f,
+                    RimColor = "#95b8d7",
+                    OutlineBodyScale = 0.004f
+                }
+            };
+            Assert.True(SceneCanonicalizer.AreEqual(scene, copy), "identical look and grade must compare equal");
+            copy.Grade.Post.BloomIntensity = 0.5f;
+            Assert.False(SceneCanonicalizer.AreEqual(scene, copy), "a grade difference must compare unequal");
+        }
+
+        [Spec("SC-10", "optional scene grade is range checked and never blocks playback")]
+        public void GradeRanges()
+        {
+            var none = Scene();
+            AssertHasNot(Validate(none), SceneIssueCodes.GradeInvalid);
+
+            var valid = Scene();
+            valid.Grade = new SceneGrade
+            {
+                Post = new ScenePostGrade
+                {
+                    BloomIntensity = 0.85f,
+                    BloomThreshold = 0.7f,
+                    BloomScatter = 0.85f,
+                    BlackLift = 0.0045f,
+                    SplitShadowColor = "#7c899b",
+                    SplitHighlightColor = "#fffaf3",
+                    SplitBalance = -8f,
+                    WhiteTemperature = -6f,
+                    WhiteTint = 1f,
+                    Contrast = 2f,
+                    Saturation = 3f,
+                    ColorFilter = "#fcfeff",
+                    VignetteIntensity = 0.16f,
+                    VignetteSmoothness = 0.72f,
+                    VignetteColor = "#1d2335",
+                    GrainIntensity = 0.12f,
+                    GrainResponse = 0.75f,
+                    ChromaticAberration = 0.06f,
+                    LensDistortion = 0.16f,
+                    DofAperture = 5.6f,
+                    DofFocalLength = 50f
+                },
+                Character = new SceneCharacterGrade
+                {
+                    ShadeClothColor = "#c5c0df",
+                    ShadeHairColor = "#d1cbef",
+                    ShadeFaceColor = "#faefea",
+                    FaceTint = "#fff6ef",
+                    ShadeToony = 0.85f,
+                    ShadeShift = 0.32f,
+                    FaceToony = 0.95f,
+                    FaceShift = 0.44f,
+                    RimColor = "#95b8d7",
+                    RimPower = 5.5f,
+                    RimLift = 0.06f,
+                    OutlineColor = "#271f2f",
+                    OutlineBodyScale = 0.004f,
+                    OutlineHairScale = 0.006f
+                }
+            };
+            AssertHasNot(Validate(valid), SceneIssueCodes.GradeInvalid);
+
+            var cases = new List<SceneGrade>
+            {
+                new SceneGrade { Post = new ScenePostGrade { BloomIntensity = -1f } },
+                new SceneGrade { Post = new ScenePostGrade { BlackLift = 0.5f } },
+                new SceneGrade { Post = new ScenePostGrade { SplitShadowColor = "blue" } },
+                new SceneGrade { Post = new ScenePostGrade { VignetteIntensity = 2f } },
+                new SceneGrade { Post = new ScenePostGrade { LensDistortion = 2f } },
+                new SceneGrade { Post = new ScenePostGrade { DofAperture = 0f } },
+                new SceneGrade { Character = new SceneCharacterGrade { ShadeHairColor = "pink" } },
+                new SceneGrade { Character = new SceneCharacterGrade { ShadeShift = 2f } },
+                new SceneGrade { Character = new SceneCharacterGrade { RimPower = 0f } },
+                new SceneGrade { Character = new SceneCharacterGrade { OutlineBodyScale = 1f } }
+            };
+            for (int i = 0; i < cases.Count; i++)
+            {
+                var scene = Scene();
+                scene.Grade = cases[i];
+                var issues = Validate(scene);
+                Assert.True(Has(issues, SceneIssueCodes.GradeInvalid),
+                    "case " + i + " was accepted; got " + Dump(issues));
+            }
+        }
+
         [Spec("SC-08", "the reference project sample validates against its assets")]
         public void ReferenceSample()
         {
