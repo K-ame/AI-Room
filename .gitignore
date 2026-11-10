@@ -33,3 +33,8 @@ airoom.token
 Thumbs.db
 .idea/
 .vscode/
+
+# Blender extension build output and Python bytecode
+tools/blender/dist/
+__pycache__/
+*.pyc

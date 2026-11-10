@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+id = "airoom_assetkit"
+version = "0.1.0"
+name = "AIRoom Asset Kit"
+tagline = "Bevel, PBR and GLB export for AIRoom rooms"
+maintainer = "AIRoom"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Read source models and write exported GLB files"
