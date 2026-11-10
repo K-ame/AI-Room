@@ -149,9 +149,53 @@ namespace AIRoom.Core
         public string Id { get; set; }
         public PerformanceMatchDef Match { get; set; }
         public PerformanceBodyDef Body { get; set; }
+        /// <summary>Optional facial expression held for the whole segment.</summary>
+        public PerformanceExpressionDef Expression { get; set; }
         public List<PropClipDef> Props { get; set; }
         public List<MicroActionDef> Micro { get; set; }
         public List<SoundCueDef> Sounds { get; set; }
+    }
+
+    /// <summary>
+    /// A facial expression bound to a performance. The name is a VRM expression preset
+    /// (happy/angry/sad/relaxed/surprised/neutral) or a custom expression authored on the avatar.
+    /// Procedural channels (blink, mouth, eye look) belong to the player and may not be bound.
+    /// </summary>
+    public class PerformanceExpressionDef
+    {
+        public string Name { get; set; }
+        /// <summary>0..1; playback defaults to 1.</summary>
+        public double? Weight { get; set; }
+    }
+
+    /// <summary>Canonical expression names shared by the room format, the editor and the player.</summary>
+    public static class FacialExpressions
+    {
+        public const string Happy = "happy";
+        public const string Angry = "angry";
+        public const string Sad = "sad";
+        public const string Relaxed = "relaxed";
+        public const string Surprised = "surprised";
+        public const string Neutral = "neutral";
+
+        public static readonly string[] Presets = { Happy, Angry, Sad, Relaxed, Surprised, Neutral };
+
+        /// <summary>Channels the player drives itself (blink, mouth shapes, eye look). Lower-case for comparison.</summary>
+        public static readonly string[] ReservedChannels =
+        {
+            "blink", "blinkleft", "blinkright",
+            "aa", "ih", "ou", "ee", "oh",
+            "lookup", "lookdown", "lookleft", "lookright"
+        };
+
+        public static bool IsReservedChannel(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string lower = name.ToLowerInvariant();
+            foreach (string channel in ReservedChannels)
+                if (string.Equals(channel, lower, System.StringComparison.Ordinal)) return true;
+            return false;
+        }
     }
 
     /// <summary>Binding rule. More specific matches win: verb+object+anchor &gt; verb+object &gt; verb+anchor &gt; verb.</summary>

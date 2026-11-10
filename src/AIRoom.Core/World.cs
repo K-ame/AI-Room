@@ -276,10 +276,14 @@ namespace AIRoom.Core
                 else if (seg.Kind == SegKinds.Emote)
                 {
                     _self.LastEmotion = seg.Emotion;
+                    _self.LastEmotionIntensity = seg.Intensity;
+                    _self.LastEmotionAt = active.End;
                     _log.Add(active.End, "auto", _text.Mood(seg.Emotion));
                 }
                 else if (seg.Kind == SegKinds.Say)
                 {
+                    _self.LastSayText = seg.SayText;
+                    _self.LastSayAt = active.End;
                     _log.Add(active.End, "auto", _text.Said(seg.SayText));
                 }
                 else if (seg.Kind == SegKinds.ApproachHold)

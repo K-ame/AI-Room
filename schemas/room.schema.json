@@ -373,6 +373,9 @@
         "body": {
           "$ref": "#/$defs/performance_body"
         },
+        "expression": {
+          "$ref": "#/$defs/performance_expression"
+        },
         "props": {
           "type": "array",
           "items": {
@@ -428,6 +431,26 @@
         },
         "loop": {
           "type": "boolean"
+        }
+      }
+    },
+    "performance_expression": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "VRM expression preset (happy/angry/sad/relaxed/surprised/neutral) or a custom expression name on the avatar. Procedural channels (blink, mouth, eye look) are reserved."
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },

@@ -206,6 +206,7 @@ namespace AIRoom.Tests
                 Id = "desk_work_loop",
                 Match = new PerformanceMatchDef { Verb = "use", Object = "desk_pc" },
                 Body = new PerformanceBodyDef { Clip = "anim/replacement" },
+                Expression = new PerformanceExpressionDef { Name = FacialExpressions.Sad, Weight = 0.4 },
                 Props = new List<PropClipDef>
                 {
                     new PropClipDef { Object = "desk_chair", Clip = "anim/chair_idle_spin", Start = 0.1, End = 0.5 }
@@ -226,8 +227,12 @@ namespace AIRoom.Tests
             Assert.Equal(1, doc.Room.Performances[0].Props.Count);
             Assert.Equal(1, doc.Room.Performances[0].Micro.Count);
             Assert.Equal(1, doc.Room.Performances[0].Sounds.Count);
+            Assert.Equal(FacialExpressions.Sad, doc.Room.Performances[0].Expression.Name);
+            Assert.Near(0.4, doc.Room.Performances[0].Expression.Weight ?? 0, 0.0001);
             Assert.False(ReferenceEquals(replacement.Props, doc.Room.Performances[0].Props),
                 "SetPerformance must deep-copy prop entries");
+            Assert.False(ReferenceEquals(replacement.Expression, doc.Room.Performances[0].Expression),
+                "SetPerformance must deep-copy the expression");
             doc.Undo();
             Assert.True(RoomCanonicalizer.AreEqual(before, doc.Room), "undo must restore the replaced performance");
             doc.Redo();
@@ -588,9 +593,120 @@ namespace AIRoom.Tests
             Assert.False(entries[7].Playable, "a cue with an unknown camera is not playable");
         }
 
+        // ---------------------------------------------------------------- R-PF-11
+
+        [Spec("R-PF-11", "expression names bind VRM presets or custom shapes; procedural channels and out-of-range weights are refused")]
+        public void ExpressionBindingIsValidated()
+        {
+            var room = Room();
+            room.Performances[0].Expression = new PerformanceExpressionDef { Name = FacialExpressions.Happy };
+            Assert.Equal(0, RoomValidator.Validate(room, SampleClips).Count, Joined(RoomValidator.Validate(room, SampleClips)));
+
+            room.Performances[0].Expression.Weight = 0.55;
+            Assert.Equal(0, RoomValidator.Validate(room, SampleClips).Count, Joined(RoomValidator.Validate(room, SampleClips)));
+
+            room.Performances[0].Expression.Name = "smile_soft";             // a custom shape authored on the avatar
+            Assert.Equal(0, RoomValidator.Validate(room, SampleClips).Count, Joined(RoomValidator.Validate(room, SampleClips)));
+
+            room.Performances[0].Expression.Name = "Blink";                  // reserved, case-insensitive
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "不能绑定播放器程序化通道");
+
+            room.Performances[0].Expression.Name = "aa";
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "不能绑定播放器程序化通道");
+
+            room.Performances[0].Expression.Name = " ";
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "expression.name 不能为空");
+
+            room.Performances[0].Expression.Name = new string('x', 65);
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "最多 64 个字符");
+
+            room.Performances[0].Expression.Name = FacialExpressions.Happy;
+            room.Performances[0].Expression.Weight = 1.2;
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "expression.weight 必须在 [0, 1]");
+
+            room.Performances[0].Expression.Weight = -0.1;
+            Assert.Contains(Joined(RoomValidator.Validate(room, SampleClips)), "expression.weight 必须在 [0, 1]");
+
+            // The field survives a JSON round trip; absent fields stay absent.
+            room.Performances[0].Expression.Weight = 0.75;
+            var json = JsonSerializer.Serialize(room, AirJson.Compact);
+            var parsed = JsonSerializer.Deserialize<RoomDefinition>(json, AirJson.Compact);
+            Assert.Equal(FacialExpressions.Happy, parsed.Performances[0].Expression.Name);
+            Assert.Near(0.75, parsed.Performances[0].Expression.Weight ?? 0, 0.0001);
+            Assert.Contains(json, "\"expression\":");
+
+            parsed.Performances[0].Expression = new PerformanceExpressionDef { Name = FacialExpressions.Neutral };
+            Assert.NotContains(JsonSerializer.Serialize(parsed, AirJson.Compact), "\"weight\":",
+                "an absent weight must not be written");
+        }
+
         private static CameraDef CameraById(RoomDefinition room, string id)
         {
             return room.Cameras.First(camera => camera != null && camera.Id == id);
+        }
+    }
+
+    /// <summary>
+    /// R-PF-11: emote and say are zero-second segments, so playback cannot rely on Current.Segment.
+    /// The snapshot carries the outcome as timestamps instead.
+    /// </summary>
+    public sealed class FacialSnapshotTests
+    {
+        [Spec("R-PF-11", "an emote publishes its emotion, strength and finish time")]
+        public void EmotePublishesOutcome()
+        {
+            var (world, _) = Fx.NewWorld();
+            Assert.Null(world.ExportSnapshot().Self.LastEmotionAt);
+
+            Fx.Accept(world, S.Emote("happy", 0.7));
+            var self = world.ExportSnapshot().Self;
+            Assert.Equal("happy", self.LastEmotion);
+            Assert.Near(0.7, self.LastEmotionIntensity ?? 0, 0.0001);
+            Assert.NotNull(self.LastEmotionAt);
+            Assert.Near(0, (self.LastEmotionAt.Value - Fx.T0).TotalSeconds, 1.0);
+
+            // A later emote without intensity must clear the previous strength.
+            Fx.Accept(world, S.Emote("sad"));
+            self = world.ExportSnapshot().Self;
+            Assert.Equal("sad", self.LastEmotion);
+            Assert.Null(self.LastEmotionIntensity);
+        }
+
+        [Spec("R-PF-11", "a say publishes its text and finish time")]
+        public void SayPublishesText()
+        {
+            var (world, _) = Fx.NewWorld();
+            Assert.Null(world.ExportSnapshot().Self.LastSayAt);
+
+            Fx.Accept(world, S.Say("今天的晚霞真好看。"));
+            var self = world.ExportSnapshot().Self;
+            Assert.Equal("今天的晚霞真好看。", self.LastSayText);
+            Assert.NotNull(self.LastSayAt);
+            Assert.Near(0, (self.LastSayAt.Value - Fx.T0).TotalSeconds, 1.0);
+        }
+
+        [Spec("R-PF-11", "face state survives the state-store JSON round trip and snapshot import")]
+        public void FaceStateRoundTrips()
+        {
+            var (world, _) = Fx.NewWorld();
+            Fx.Accept(world, S.Emote("surprised", 0.5), S.Say("你好"));
+            var exported = world.ExportSnapshot();
+            Assert.Equal("surprised", exported.Self.LastEmotion);
+            Assert.Equal("你好", exported.Self.LastSayText);
+
+            var clone = Fx.Clone(exported);                  // the same JSON the Host persists
+            Assert.Equal(exported.Self.LastEmotionAt, clone.Self.LastEmotionAt);
+            Assert.Equal(exported.Self.LastSayAt, clone.Self.LastSayAt);
+            Assert.Near(0.5, clone.Self.LastEmotionIntensity ?? 0, 0.0001);
+
+            var (restored, _) = Fx.NewWorld();
+            restored.ImportSnapshot(clone);
+            var again = restored.ExportSnapshot();
+            Assert.Equal("surprised", again.Self.LastEmotion);
+            Assert.Equal("你好", again.Self.LastSayText);
+            Assert.Equal(clone.Self.LastEmotionAt, again.Self.LastEmotionAt);
+            Assert.Equal(clone.Self.LastSayAt, again.Self.LastSayAt);
+            Assert.Near(0.5, again.Self.LastEmotionIntensity ?? 0, 0.0001);
         }
     }
 
@@ -609,6 +725,7 @@ namespace AIRoom.Tests
                 AssertKeys(defs.GetProperty("performance").GetProperty("properties"), typeof(PerformanceDef));
                 AssertKeys(defs.GetProperty("performance_match").GetProperty("properties"), typeof(PerformanceMatchDef));
                 AssertKeys(defs.GetProperty("performance_body").GetProperty("properties"), typeof(PerformanceBodyDef));
+                AssertKeys(defs.GetProperty("performance_expression").GetProperty("properties"), typeof(PerformanceExpressionDef));
                 AssertKeys(defs.GetProperty("prop_clip").GetProperty("properties"), typeof(PropClipDef));
                 AssertKeys(defs.GetProperty("micro_action").GetProperty("properties"), typeof(MicroActionDef));
                 AssertKeys(defs.GetProperty("sound_cue").GetProperty("properties"), typeof(SoundCueDef));

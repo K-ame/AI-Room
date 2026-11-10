@@ -80,6 +80,10 @@ namespace AIRoom.Core
                 Pos = CopyPos(self.Pos),
                 Posture = self.Posture,
                 LastEmotion = self.LastEmotion,
+                LastEmotionIntensity = self.LastEmotionIntensity,
+                LastEmotionAt = self.LastEmotionAt,
+                LastSayText = self.LastSayText,
+                LastSayAt = self.LastSayAt,
                 Gaze = self.Gaze
             };
         }
@@ -106,6 +110,7 @@ namespace AIRoom.Core
                 SetsObject = seg.SetsObject,
                 Sets = CopyDictionary(seg.Sets),
                 Emotion = seg.Emotion,
+                Intensity = seg.Intensity,
                 SayText = seg.SayText,
                 Gaze = seg.Gaze,
                 MarksCameraApproach = seg.MarksCameraApproach

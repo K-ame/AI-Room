@@ -14,6 +14,14 @@ namespace AIRoom.Core
         /// <summary>standing | sitting | lying | leaning</summary>
         public string Posture { get; set; }
         public string LastEmotion { get; set; }
+        /// <summary>Strength 0..1 of the last emote; absent means the playback default.</summary>
+        public double? LastEmotionIntensity { get; set; }
+        /// <summary>When the last emote segment finished; playback times the facial expression from it.</summary>
+        public DateTime? LastEmotionAt { get; set; }
+        /// <summary>The text of the last say segment; playback drives the speaking mouth from it.</summary>
+        public string LastSayText { get; set; }
+        /// <summary>When the last say segment finished.</summary>
+        public DateTime? LastSayAt { get; set; }
         /// <summary>What the eyes are on right now (object id, "observer", "camera", "away") or null.</summary>
         public string Gaze { get; set; }
     }
@@ -54,6 +62,8 @@ namespace AIRoom.Core
         public string SetsObject { get; set; }
         public Dictionary<string, string> Sets { get; set; }
         public string Emotion { get; set; }
+        /// <summary>Emote strength 0..1 from the plan step; absent means the playback default.</summary>
+        public double? Intensity { get; set; }
         public string SayText { get; set; }
         public string Gaze { get; set; }
         public bool MarksCameraApproach { get; set; }

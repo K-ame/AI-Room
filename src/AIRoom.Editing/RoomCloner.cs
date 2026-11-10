@@ -154,6 +154,7 @@ namespace AIRoom.Editing
                 Id = performance.Id,
                 Match = PerformanceMatch(performance.Match),
                 Body = PerformanceBody(performance.Body),
+                Expression = PerformanceExpression(performance.Expression),
                 Props = List(performance.Props, PropClip),
                 Micro = List(performance.Micro, MicroAction),
                 Sounds = List(performance.Sounds, SoundCue)
@@ -170,6 +171,12 @@ namespace AIRoom.Editing
         {
             if (body == null) return null;
             return new PerformanceBodyDef { Clip = body.Clip, Loop = body.Loop };
+        }
+
+        private static PerformanceExpressionDef PerformanceExpression(PerformanceExpressionDef expression)
+        {
+            if (expression == null) return null;
+            return new PerformanceExpressionDef { Name = expression.Name, Weight = expression.Weight };
         }
 
         private static PropClipDef PropClip(PropClipDef prop)

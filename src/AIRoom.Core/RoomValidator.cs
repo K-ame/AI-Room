@@ -268,6 +268,7 @@ namespace AIRoom.Core
                 else
                     CheckClip(problems, prefix + "body.clip", performance.Body.Clip, availableAssets);
 
+                CheckExpression(problems, prefix, performance.Expression);
                 CheckProps(problems, prefix, performance.Props, objects, lookPerformance, availableAssets);
                 CheckMicro(problems, prefix, performance);
                 CheckSounds(problems, prefix, performance, objects, availableAssets);
@@ -331,6 +332,23 @@ namespace AIRoom.Core
                 if (IsUnit(start) && IsUnit(end) && start >= end)
                     problems.Add(path + " 的 start 必须小于 end");
             }
+        }
+
+        private static void CheckExpression(List<string> problems, string prefix, PerformanceExpressionDef expression)
+        {
+            if (expression == null) return;
+            string path = prefix + "expression";
+            if (string.IsNullOrWhiteSpace(expression.Name))
+                problems.Add(path + ".name 不能为空");
+            else
+            {
+                if (expression.Name.Length > 64)
+                    problems.Add(path + ".name 最多 64 个字符");
+                if (FacialExpressions.IsReservedChannel(expression.Name))
+                    problems.Add(path + ".name 不能绑定播放器程序化通道: " + expression.Name);
+            }
+            if (expression.Weight.HasValue && !IsUnit(expression.Weight.Value))
+                problems.Add(path + ".weight 必须在 [0, 1]");
         }
 
         private static void CheckMicro(List<string> problems, string prefix, PerformanceDef performance)

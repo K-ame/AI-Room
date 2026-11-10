@@ -572,6 +572,7 @@ namespace AIRoom.Core
                 StepType = StepTypes.Emote,
                 Verb = "emote",
                 Emotion = Trim(step.Emotion),
+                Intensity = step.Intensity,
                 Seconds = 0,
                 Interruptible = true
             });
