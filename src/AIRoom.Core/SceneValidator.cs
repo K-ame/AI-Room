@@ -34,6 +34,7 @@ namespace AIRoom.Core
 
             ValidateEnvironment(scene.Environment, availableAssets, issues);
             ValidateLook(scene.Look, issues);
+            ValidateGrade(scene.Grade, issues);
             var instances = ValidateInstances(scene, availableAssets, issues);
             ValidateLights(scene, issues);
             if (room != null) ValidateReferences(room, instances, issues);
@@ -86,51 +87,107 @@ namespace AIRoom.Core
         {
             if (look == null) return;
 
-            CheckColor(issues, "look.shadow_color", look.ShadowColor);
-            CheckColor(issues, "look.rim_color", look.RimColor);
-            CheckColor(issues, "look.spec_color", look.SpecColor);
-            CheckColor(issues, "look.outline_color", look.OutlineColor);
-            CheckColor(issues, "look.ambient_color", look.AmbientColor);
+            CheckColor(issues, SceneIssueCodes.LookInvalid, "look.shadow_color", look.ShadowColor);
+            CheckColor(issues, SceneIssueCodes.LookInvalid, "look.rim_color", look.RimColor);
+            CheckColor(issues, SceneIssueCodes.LookInvalid, "look.spec_color", look.SpecColor);
+            CheckColor(issues, SceneIssueCodes.LookInvalid, "look.outline_color", look.OutlineColor);
+            CheckColor(issues, SceneIssueCodes.LookInvalid, "look.ambient_color", look.AmbientColor);
 
-            CheckUnit(issues, "look.shadow_threshold", look.ShadowThreshold);
-            CheckUnit(issues, "look.spec_threshold", look.SpecThreshold);
+            CheckUnit(issues, SceneIssueCodes.LookInvalid, "look.shadow_threshold", look.ShadowThreshold);
+            CheckUnit(issues, SceneIssueCodes.LookInvalid, "look.spec_threshold", look.SpecThreshold);
             // Outlines are metres (R-LOOK-5); 5 cm is the authored maximum, not 1 m.
-            CheckRange(issues, "look.outline_width", look.OutlineWidth, 0f, 0.05f);
+            CheckRange(issues, SceneIssueCodes.LookInvalid, "look.outline_width", look.OutlineWidth, 0f, 0.05f);
 
-            CheckRange(issues, "look.shadow_softness", look.ShadowSoftness, 0.001f, 0.5f);
-            CheckRange(issues, "look.spec_softness", look.SpecSoftness, 0.001f, 0.2f);
-            CheckRange(issues, "look.rim_power", look.RimPower, 0.5f, 16f);
-            CheckRange(issues, "look.spec_power", look.SpecPower, 1f, 256f);
+            CheckRange(issues, SceneIssueCodes.LookInvalid, "look.shadow_softness", look.ShadowSoftness, 0.001f, 0.5f);
+            CheckRange(issues, SceneIssueCodes.LookInvalid, "look.spec_softness", look.SpecSoftness, 0.001f, 0.2f);
+            CheckRange(issues, SceneIssueCodes.LookInvalid, "look.rim_power", look.RimPower, 0.5f, 16f);
+            CheckRange(issues, SceneIssueCodes.LookInvalid, "look.spec_power", look.SpecPower, 1f, 256f);
 
-            CheckNonNegative(issues, "look.rim_intensity", look.RimIntensity);
-            CheckNonNegative(issues, "look.spec_intensity", look.SpecIntensity);
-            CheckNonNegative(issues, "look.ambient_intensity", look.AmbientIntensity);
+            CheckNonNegative(issues, SceneIssueCodes.LookInvalid, "look.rim_intensity", look.RimIntensity);
+            CheckNonNegative(issues, SceneIssueCodes.LookInvalid, "look.spec_intensity", look.SpecIntensity);
+            CheckNonNegative(issues, SceneIssueCodes.LookInvalid, "look.ambient_intensity", look.AmbientIntensity);
         }
 
-        private static void CheckColor(List<SceneIssue> issues, string path, string value)
+        /// <summary>
+        /// The grade is untrusted package data like everything else. Ranges are the URP volume
+        /// ranges: anything outside them is a validation error, not a silently clamped value, so
+        /// an author never exports a scene whose look differs from what they previewed.
+        /// </summary>
+        private static void ValidateGrade(SceneGrade grade, List<SceneIssue> issues)
+        {
+            if (grade == null) return;
+            const string code = SceneIssueCodes.GradeInvalid;
+
+            ScenePostGrade post = grade.Post;
+            if (post != null)
+            {
+                CheckRange(issues, code, "grade.post.bloom_intensity", post.BloomIntensity, 0f, 4f);
+                CheckRange(issues, code, "grade.post.bloom_threshold", post.BloomThreshold, 0f, 2f);
+                CheckUnit(issues, code, "grade.post.bloom_scatter", post.BloomScatter);
+                CheckRange(issues, code, "grade.post.black_lift", post.BlackLift, 0f, 0.2f);
+                CheckColor(issues, code, "grade.post.split_shadow_color", post.SplitShadowColor);
+                CheckColor(issues, code, "grade.post.split_highlight_color", post.SplitHighlightColor);
+                CheckRange(issues, code, "grade.post.split_balance", post.SplitBalance, -100f, 100f);
+                CheckRange(issues, code, "grade.post.white_temperature", post.WhiteTemperature, -100f, 100f);
+                CheckRange(issues, code, "grade.post.white_tint", post.WhiteTint, -100f, 100f);
+                CheckRange(issues, code, "grade.post.contrast", post.Contrast, -100f, 100f);
+                CheckRange(issues, code, "grade.post.saturation", post.Saturation, -100f, 100f);
+                CheckColor(issues, code, "grade.post.color_filter", post.ColorFilter);
+                CheckUnit(issues, code, "grade.post.vignette_intensity", post.VignetteIntensity);
+                CheckRange(issues, code, "grade.post.vignette_smoothness", post.VignetteSmoothness, 0.01f, 1f);
+                CheckColor(issues, code, "grade.post.vignette_color", post.VignetteColor);
+                CheckUnit(issues, code, "grade.post.grain_intensity", post.GrainIntensity);
+                CheckUnit(issues, code, "grade.post.grain_response", post.GrainResponse);
+                CheckUnit(issues, code, "grade.post.chromatic_aberration", post.ChromaticAberration);
+                CheckUnit(issues, code, "grade.post.lens_distortion", post.LensDistortion);
+                CheckRange(issues, code, "grade.post.dof_aperture", post.DofAperture, 1f, 32f);
+                CheckRange(issues, code, "grade.post.dof_focal_length", post.DofFocalLength, 10f, 300f);
+            }
+
+            SceneCharacterGrade character = grade.Character;
+            if (character != null)
+            {
+                CheckColor(issues, code, "grade.character.shade_cloth_color", character.ShadeClothColor);
+                CheckColor(issues, code, "grade.character.shade_hair_color", character.ShadeHairColor);
+                CheckColor(issues, code, "grade.character.shade_face_color", character.ShadeFaceColor);
+                CheckColor(issues, code, "grade.character.face_tint", character.FaceTint);
+                CheckUnit(issues, code, "grade.character.shade_toony", character.ShadeToony);
+                CheckRange(issues, code, "grade.character.shade_shift", character.ShadeShift, -1f, 1f);
+                CheckUnit(issues, code, "grade.character.face_toony", character.FaceToony);
+                CheckRange(issues, code, "grade.character.face_shift", character.FaceShift, -1f, 1f);
+                CheckColor(issues, code, "grade.character.rim_color", character.RimColor);
+                CheckRange(issues, code, "grade.character.rim_power", character.RimPower, 0.5f, 16f);
+                CheckUnit(issues, code, "grade.character.rim_lift", character.RimLift);
+                CheckColor(issues, code, "grade.character.outline_color", character.OutlineColor);
+                CheckRange(issues, code, "grade.character.outline_body_scale", character.OutlineBodyScale, 0f, 0.05f);
+                CheckRange(issues, code, "grade.character.outline_hair_scale", character.OutlineHairScale, 0f, 0.05f);
+            }
+        }
+
+        private static void CheckColor(List<SceneIssue> issues, string code, string path, string value)
         {
             if (value != null && !IsColor(value))
-                Error(issues, SceneIssueCodes.LookInvalid, path, "颜色必须是 #RRGGBB");
+                Error(issues, code, path, "颜色必须是 #RRGGBB");
         }
 
-        private static void CheckUnit(List<SceneIssue> issues, string path, float? value)
+        private static void CheckUnit(List<SceneIssue> issues, string code, string path, float? value)
         {
             if (value.HasValue && !IsUnit(value.Value))
-                Error(issues, SceneIssueCodes.LookInvalid, path, "值必须在 [0, 1]");
+                Error(issues, code, path, "值必须在 [0, 1]");
         }
 
-        private static void CheckRange(List<SceneIssue> issues, string path, float? value, float min, float max)
+        private static void CheckRange(List<SceneIssue> issues, string code, string path, float? value, float min, float max)
         {
             if (value.HasValue && (!IsFinite(value.Value) || value.Value < min || value.Value > max))
-                Error(issues, SceneIssueCodes.LookInvalid, path,
+                Error(issues, code, path,
                     "值必须在 [" + min.ToString(CultureInfo.InvariantCulture) + ", " +
                     max.ToString(CultureInfo.InvariantCulture) + "]");
         }
 
-        private static void CheckNonNegative(List<SceneIssue> issues, string path, float? value)
+        private static void CheckNonNegative(List<SceneIssue> issues, string code, string path, float? value)
         {
             if (value.HasValue && !IsNonNegative(value.Value))
-                Error(issues, SceneIssueCodes.LookInvalid, path, "值必须是非负有限数");
+                Error(issues, code, path, "值必须是非负有限数");
         }
 
         // ---- instances ------------------------------------------------------

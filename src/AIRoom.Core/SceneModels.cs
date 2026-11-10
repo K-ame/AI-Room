@@ -24,8 +24,86 @@ namespace AIRoom.Core
         /// shader while preserving its base texture and colour.
         /// </summary>
         public SceneLook Look { get; set; }
+        /// <summary>
+        /// Optional package-authored look for the camera/print and the avatar. Null means the
+        /// player renders with neutral defaults: no stylised post grade and no avatar grade.
+        /// A package that wants a particular aesthetic declares it; the product ships none of
+        /// its own. <see cref="Look"/> only covers scene-material shading, so the two stay
+        /// independent.
+        /// </summary>
+        public SceneGrade Grade { get; set; }
         public List<SceneInstance> Instances { get; set; } = new List<SceneInstance>();
         public List<SceneLight> Lights { get; set; } = new List<SceneLight>();
+    }
+
+    /// <summary>
+    /// Package-authored grade. <see cref="Post"/> is a URP volume recipe; <see cref="Character"/>
+    /// grades MToon avatars. Both are opt-in: a null block leaves the corresponding renderer at
+    /// its neutral defaults. Colours are sRGB #RRGGBB.
+    /// </summary>
+    public class SceneGrade
+    {
+        public ScenePostGrade Post { get; set; }
+        public SceneCharacterGrade Character { get; set; }
+    }
+
+    /// <summary>
+    /// Camera/print grade. Values map onto URP volume overrides; the player only writes the
+    /// components the author declared, so an absent field keeps the pipeline default.
+    /// </summary>
+    public class ScenePostGrade
+    {
+        public float? BloomIntensity { get; set; }
+        public float? BloomThreshold { get; set; }
+        public float? BloomScatter { get; set; }
+        /// <summary>Linear-space black lift, around 0.0045 for a 7% sRGB toe.</summary>
+        public float? BlackLift { get; set; }
+        public string SplitShadowColor { get; set; }
+        public string SplitHighlightColor { get; set; }
+        public float? SplitBalance { get; set; }
+        public float? WhiteTemperature { get; set; }
+        public float? WhiteTint { get; set; }
+        public float? Contrast { get; set; }
+        public float? Saturation { get; set; }
+        /// <summary>sRGB multiplier; values above 1 are not expressible, by design.</summary>
+        public string ColorFilter { get; set; }
+        public float? VignetteIntensity { get; set; }
+        public float? VignetteSmoothness { get; set; }
+        public string VignetteColor { get; set; }
+        public float? GrainIntensity { get; set; }
+        public float? GrainResponse { get; set; }
+        public float? ChromaticAberration { get; set; }
+        /// <summary>Barrel bow on wide and medium shots; 0 keeps the frame geometrically clean.</summary>
+        public float? LensDistortion { get; set; }
+        /// <summary>Bokeh is enabled on portrait shots only when an aperture is authored.</summary>
+        public float? DofAperture { get; set; }
+        public float? DofFocalLength { get; set; }
+    }
+
+    /// <summary>
+    /// Avatar grade for MToon materials. Presence opts the package in: the player applies the
+    /// authored ramp, rim and contour to body, hair and face. Known-broken legacy imports are
+    /// repaired regardless, because that is a correctness fix rather than a style choice.
+    /// </summary>
+    public class SceneCharacterGrade
+    {
+        public string ShadeClothColor { get; set; }
+        public string ShadeHairColor { get; set; }
+        public string ShadeFaceColor { get; set; }
+        /// <summary>Multiplied into the face atlas; a warm bias keeps skin readable under cool light.</summary>
+        public string FaceTint { get; set; }
+        public float? ShadeToony { get; set; }
+        public float? ShadeShift { get; set; }
+        public float? FaceToony { get; set; }
+        public float? FaceShift { get; set; }
+        public string RimColor { get; set; }
+        public float? RimPower { get; set; }
+        public float? RimLift { get; set; }
+        public string OutlineColor { get; set; }
+        /// <summary>World-space outline scale on the body, in metres.</summary>
+        public float? OutlineBodyScale { get; set; }
+        /// <summary>World-space outline scale on the hair, in metres.</summary>
+        public float? OutlineHairScale { get; set; }
     }
 
     /// <summary>
@@ -267,6 +345,7 @@ namespace AIRoom.Core
         public const string AmbientDuplicate = "ambient_duplicate";
         public const string EnvironmentInvalid = "environment_invalid";
         public const string LookInvalid = "look_invalid";
+        public const string GradeInvalid = "grade_invalid";
         public const string RoleInvalid = "role_invalid";
         public const string MissingSceneInstance = "missing_scene_instance";
         public const string HiddenInstanceReferenced = "hidden_instance_referenced";
