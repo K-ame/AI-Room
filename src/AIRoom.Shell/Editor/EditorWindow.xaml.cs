@@ -854,6 +854,21 @@ namespace AIRoom.Shell.Editor
             return verb;
         }
 
+        /// <summary>Localized label for a canonical expression preset; the JSON value stays the preset name.</summary>
+        private static string ExpressionPresetLabel(string preset)
+        {
+            switch (preset)
+            {
+                case FacialExpressions.Happy: return EditorText.T("editor.expression.happy");
+                case FacialExpressions.Angry: return EditorText.T("editor.expression.angry");
+                case FacialExpressions.Sad: return EditorText.T("editor.expression.sad");
+                case FacialExpressions.Relaxed: return EditorText.T("editor.expression.relaxed");
+                case FacialExpressions.Surprised: return EditorText.T("editor.expression.surprised");
+                case FacialExpressions.Neutral: return EditorText.T("editor.expression.neutral");
+                default: return preset;
+            }
+        }
+
         private static string CueSummary(CueDef cue)
         {
             string on = string.IsNullOrEmpty(cue.On) ? "—" : cue.On;
@@ -2220,6 +2235,7 @@ namespace AIRoom.Shell.Editor
                 Id = performance.Id,
                 Match = performance.Match,
                 Body = performance.Body,
+                Expression = performance.Expression,
                 Props = props,
                 Micro = performance.Micro,
                 Sounds = performance.Sounds
@@ -3849,6 +3865,50 @@ namespace AIRoom.Shell.Editor
             var loop = AddSwitchField(EditorText.T("editor.field.loop"), body.Loop == true,
                 EditorText.T("editor.caption.loopHint"));
 
+            AddSection(EditorText.T("editor.section.performanceExpression"), "FACE");
+            AddCaptionText(EditorText.T("editor.caption.expressionHint"));
+            var expression = performance.Expression ?? new PerformanceExpressionDef();
+            var expressionCombo = new ComboBox
+            {
+                Style = AppStyle("AppComboBox"),
+                Height = 26,
+                FontSize = 10.5,
+                MaxDropDownHeight = 240
+            };
+            var noExpression = new ComboBoxItem { Content = EditorText.T("editor.value.noExpression"), Tag = string.Empty };
+            expressionCombo.Items.Add(noExpression);
+            ComboBoxItem customExpression = null;
+            ComboBoxItem selectedExpression = noExpression;
+            string authoredName = (expression.Name ?? string.Empty).Trim();
+            foreach (string preset in FacialExpressions.Presets)
+            {
+                var item = new ComboBoxItem { Content = ExpressionPresetLabel(preset), Tag = preset };
+                expressionCombo.Items.Add(item);
+                if (string.Equals(preset, authoredName, StringComparison.OrdinalIgnoreCase))
+                    selectedExpression = item;
+            }
+            customExpression = new ComboBoxItem
+            {
+                Content = EditorText.T("editor.value.customExpression"),
+                Tag = "custom"
+            };
+            expressionCombo.Items.Add(customExpression);
+            string customName = string.Empty;
+            if (selectedExpression == noExpression && authoredName.Length > 0)
+            {
+                // A hand-edited or custom shape key stays editable instead of being silently dropped.
+                selectedExpression = customExpression;
+                customName = authoredName;
+            }
+            expressionCombo.SelectedItem = selectedExpression;
+            AddField(EditorText.T("editor.field.expressionPreset"), expressionCombo, null);
+            var expressionCustom = CreateTextBox(customName, false, 26);
+            AddField(EditorText.T("editor.field.expressionCustom"), expressionCustom, null);
+            var expressionWeight = CreateTextBox(
+                expression.Weight.HasValue ? FormatNumber(expression.Weight.Value) : string.Empty, false, 26);
+            AddField(EditorText.T("editor.field.expressionWeight"), expressionWeight,
+                EditorText.T("editor.caption.expressionWeightHint"));
+
             AddSection(EditorText.T("editor.section.performanceProps"), "PROPS");
             AddCaptionText(EditorText.T("editor.caption.propsHint"));
             var propsHost = new StackPanel();
@@ -3891,6 +3951,32 @@ namespace AIRoom.Shell.Editor
                 var selected = objectCombo.SelectedItem as ComboBoxItem;
                 string objectId = selected == null ? null : selected.Tag as string;
                 string anchorText = (anchor.Text ?? string.Empty).Trim();
+
+                var expressionItem = expressionCombo.SelectedItem as ComboBoxItem;
+                string expressionTag = expressionItem == null ? null : expressionItem.Tag as string;
+                string expressionName = null;
+                if (string.Equals(expressionTag, "custom", StringComparison.Ordinal))
+                {
+                    expressionName = (expressionCustom.Text ?? string.Empty).Trim();
+                    if (expressionName.Length == 0)
+                    {
+                        ShowToast(EditorText.T("editor.toast.expressionRequired"));
+                        return;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(expressionTag))
+                {
+                    expressionName = expressionTag;
+                }
+                double? expressionWeightValue;
+                if (!TryParseOptionalNumber(expressionWeight.Text, "editor.toast.performanceNumberInvalid",
+                    out expressionWeightValue)) return;
+                if (expressionWeightValue.HasValue &&
+                    (expressionWeightValue.Value < 0.0 || expressionWeightValue.Value > 1.0))
+                {
+                    ShowToast(EditorText.T("editor.toast.expressionWeightInvalid"));
+                    return;
+                }
 
                 var props = new List<PropClipDef>();
                 foreach (var row in propRows)
@@ -3986,6 +4072,11 @@ namespace AIRoom.Shell.Editor
                     {
                         Clip = (clip.Text ?? string.Empty).Trim(),
                         Loop = loop.IsChecked == true ? (bool?)true : null
+                    },
+                    Expression = expressionName == null ? null : new PerformanceExpressionDef
+                    {
+                        Name = expressionName,
+                        Weight = expressionWeightValue
                     },
                     Props = props.Count == 0 ? null : props,
                     Micro = micro.Count == 0 ? null : micro,
