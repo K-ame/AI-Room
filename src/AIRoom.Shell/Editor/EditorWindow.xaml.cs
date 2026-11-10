@@ -3367,6 +3367,39 @@ namespace AIRoom.Shell.Editor
             visible.Unchecked += (s, e) => ExecuteCommand(new SetVisible(instance.Id, false),
                 EditorText.T("editor.toast.instanceHidden"));
 
+            AddSection(EditorText.T("editor.section.instanceRole"), "ROLE");
+            var roleCombo = new ComboBox
+            {
+                Style = AppStyle("AppComboBox"),
+                Height = 26,
+                FontSize = 10.5,
+                MaxDropDownHeight = 240
+            };
+            ComboBoxItem selectedRole = null;
+            foreach (var role in new[] { string.Empty, SceneInstanceRoles.RoomShell, SceneInstanceRoles.Floor })
+            {
+                var item = new ComboBoxItem { Content = EditorText.T(RoleLabelKey(role)), Tag = role };
+                roleCombo.Items.Add(item);
+                if (string.Equals(role, instance.Role ?? string.Empty, StringComparison.Ordinal)) selectedRole = item;
+            }
+            roleCombo.SelectedItem = selectedRole ?? roleCombo.Items[0];
+            AddField(EditorText.T("editor.field.instanceRole"), roleCombo,
+                EditorText.T("editor.caption.instanceRoleHint"));
+            var applyRole = CreateActionButton(EditorText.T("editor.action.applyInstanceRole"), "SecondaryButton", null);
+            applyRole.Click += (s, e) =>
+            {
+                var item = roleCombo.SelectedItem as ComboBoxItem;
+                string role = item == null ? string.Empty : (item.Tag as string ?? string.Empty);
+                if (string.Equals(instance.Role ?? string.Empty, role, StringComparison.Ordinal))
+                {
+                    ShowToast(EditorText.T("editor.toast.instanceRoleUnchanged"));
+                    return;
+                }
+                ExecuteCommand(new SetInstanceRole(instance.Id, role),
+                    EditorText.T("editor.toast.instanceRoleUpdated"));
+            };
+            AddButtonRow(applyRole);
+
             AddSection(EditorText.T("editor.section.hierarchy"), "HIERARCHY");
             var parentCombo = new ComboBox
             {
@@ -3410,6 +3443,15 @@ namespace AIRoom.Shell.Editor
                         AddInfo(material.Node ?? EditorText.T("editor.materials.nodeFallback"),
                             material.BaseColor ?? EditorText.T("editor.materials.inherit"));
             }
+        }
+
+        private static string RoleLabelKey(string role)
+        {
+            if (string.Equals(role, SceneInstanceRoles.RoomShell, StringComparison.Ordinal))
+                return "editor.instanceRole.roomShell";
+            if (string.Equals(role, SceneInstanceRoles.Floor, StringComparison.Ordinal))
+                return "editor.instanceRole.floor";
+            return "editor.instanceRole.none";
         }
 
         private void BuildObjectInspector(ObjectDef obj)
