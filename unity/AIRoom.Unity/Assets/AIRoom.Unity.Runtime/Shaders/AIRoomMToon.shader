@@ -224,7 +224,8 @@ Shader "AIRoom/MToonURP"
                 #endif
                 #if defined(_ALPHATEST_ON)
                     clip(alpha - _Cutoff);
-                    alpha = 1.0h;
+                    // Keep the clipped alpha: with alpha-to-coverage enabled it becomes the MSAA
+                    // coverage mask, which is what smooths anime hair and lash cutouts.
                 #endif
 
                 half3 normalWS = normalize(input.normalWS);
@@ -416,7 +417,7 @@ Shader "AIRoom/MToonURP"
                 #endif
                 #if defined(_ALPHATEST_ON)
                     clip(alpha - _Cutoff);
-                    alpha = 1.0h;
+                    // Clip alpha doubles as the alpha-to-coverage mask (see the forward pass).
                 #endif
 
                 half3 color = _OutlineColor.rgb;

@@ -161,6 +161,20 @@ namespace AIRoom.Unity
             get { return _root; }
         }
 
+        /// <summary>Head position used by the playback camera's depth of field.</summary>
+        public Vector3 FocusPoint
+        {
+            get
+            {
+                if (_animator != null)
+                {
+                    Transform head = _animator.GetBoneTransform(HumanBodyBones.Head);
+                    if (head != null) return head.position;
+                }
+                return _root != null ? _root.position + Vector3.up * 1.1f : Vector3.zero;
+            }
+        }
+
         public bool HasState
         {
             get { return _hasState; }
@@ -234,6 +248,7 @@ namespace AIRoom.Unity
                 _hips = hips;
                 _hipHeight = hips.position.y - _root.position.y;
                 CaptureRestPose();
+                CharacterLook.Apply(instance.Materials);
                 ReportAvatarMaterials(instance);
                 BindFace(avatar);
 

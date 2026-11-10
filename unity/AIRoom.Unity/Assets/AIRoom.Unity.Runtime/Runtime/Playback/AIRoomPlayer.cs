@@ -324,6 +324,7 @@ namespace AIRoom.Unity
             _postFx.Build(_package.Scene, _root);
 
             _character = new CharacterView(_root);
+            _postFx.SetFocusTarget(() => _character != null ? _character.FocusPoint : Vector3.zero);
             string avatarPath = ResolveAvatarPath(_package);
             if (!string.IsNullOrEmpty(avatarPath))
             {
@@ -729,6 +730,7 @@ namespace AIRoom.Unity
                 _resnap = false;
                 _character.Apply(_snapshot, _package.Room, _scene, _cameras, snap ? 0f : delta, snap);
             }
+            if (_postFx != null) _postFx.UpdateFocus();
 
             float elapsed = Time.realtimeSinceStartup - _startedAt;
             if (!_autoPauseDone && _ready && !LoadingPresentationActive &&
