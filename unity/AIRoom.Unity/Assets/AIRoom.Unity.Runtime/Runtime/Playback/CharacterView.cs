@@ -87,6 +87,31 @@ namespace AIRoom.Unity
         private long _clipStartTicks;
         private string _clipPosture;
 
+        // ---- facial layer (R-PF-11): blink, expression and the speaking mouth ----
+        // VRM 0.x drives a BlendShapeProxy, VRM 1.0 an ExpressionController. Only one is present.
+        // The face is driven from snapshot timestamps because emote and say are zero-second
+        // segments: Current.Segment is almost never the emote/say when a 4 Hz client looks.
+        private VRMBlendShapeProxy _vrm0Face;
+        private Vrm10Instance _vrm10Face;
+        private readonly List<KeyValuePair<BlendShapeKey, float>> _vrm0FaceValues =
+            new List<KeyValuePair<BlendShapeKey, float>>(6);
+        private float _faceClock;
+        private float _faceNextBlinkAt;
+        private int _faceBlinkIndex;
+        private float _faceBlinkStart = -1f;
+        private string _faceActive;
+        private float _faceWeight;
+        private string _faceFading;
+        private float _faceFadingWeight;
+        private string _faceHoldName;
+        private float _faceHoldWeight = 1f;
+        private float _faceHoldUntil;
+        private DateTime? _faceSeenEmotionAt;
+        private DateTime? _faceSeenSayAt;
+        private bool _faceSeenInitialized;
+        private float _faceSpeakStart;
+        private float _faceSpeakUntil;
+
         private sealed class BonePose
         {
             public Transform Transform;
@@ -203,6 +228,7 @@ namespace AIRoom.Unity
                 _hipHeight = hips.position.y - _root.position.y;
                 CaptureRestPose();
                 ReportAvatarMaterials(instance);
+                BindFace(avatar);
 
                 _capsule.gameObject.SetActive(false);
                 _marker.gameObject.SetActive(false);
@@ -227,6 +253,8 @@ namespace AIRoom.Unity
                 _animator = null;
                 _hips = null;
                 _hasAvatar = false;
+                _vrm0Face = null;
+                _vrm10Face = null;
                 return false;
             }
         }
@@ -597,6 +625,233 @@ namespace AIRoom.Unity
             // sit with its back to the furniture. In clip mode the head starts from the clip pose
             // instead of the rest pose, so authored head motion is preserved.
             UpdateHeadLook(gazeTarget, hasGaze, !_clipActive);
+
+            // The face is independent of the body layer: it keeps blinking while a clip plays and
+            // reacts to zero-second emote/say segments through snapshot timestamps (R-PF-11).
+            ApplyFace(performance, self, deltaTime);
+        }
+
+        // -----------------------------------------------------------------
+        // Facial layer (R-PF-11)
+        // -----------------------------------------------------------------
+
+        /// <summary>Finds the generation-specific expression controller on a freshly loaded avatar.</summary>
+        private void BindFace(GameObject avatar)
+        {
+            _vrm0Face = avatar.GetComponent<VRMBlendShapeProxy>();
+            if (_vrm0Face == null) _vrm0Face = avatar.GetComponentInChildren<VRMBlendShapeProxy>(true);
+            _vrm10Face = avatar.GetComponent<Vrm10Instance>();
+            if (_vrm10Face == null) _vrm10Face = avatar.GetComponentInChildren<Vrm10Instance>(true);
+
+            _faceClock = 0f;
+            _faceBlinkStart = -1f;
+            _faceBlinkIndex = 0;
+            _faceNextBlinkAt = 1.0f + (float)FacialExpressionMapper.BlinkInterval(0);
+            _faceActive = null;
+            _faceWeight = 0f;
+            _faceFading = null;
+            _faceFadingWeight = 0f;
+            _faceHoldName = null;
+            _faceHoldWeight = 1f;
+            _faceHoldUntil = 0f;
+            _faceSpeakStart = 0f;
+            _faceSpeakUntil = 0f;
+            _faceSeenEmotionAt = null;
+            _faceSeenSayAt = null;
+            _faceSeenInitialized = false;
+
+            if (_vrm0Face == null && _vrm10Face == null)
+                Debug.Log("[AIRoom] avatar has no VRM expression controller; facial motion is disabled.");
+        }
+
+        /// <summary>
+        /// Drives the face each frame: a deterministic blink, the expression bound to the running
+        /// performance (or a recent emote), and a procedural speaking mouth from the last say.
+        /// Timing comes from FacialExpressionMapper so the player and its tests share one definition.
+        /// </summary>
+        private void ApplyFace(PerformanceDef performance, SelfState self, float deltaTime)
+        {
+            if (!_hasAvatar || (_vrm0Face == null && _vrm10Face == null)) return;
+
+            float dt = Mathf.Clamp(deltaTime, 0f, 0.1f);
+            _faceClock += dt;
+
+            if (!_faceSeenInitialized)
+            {
+                // Opening the player after the fact must not replay an old emote or say.
+                _faceSeenInitialized = true;
+                _faceSeenEmotionAt = self.LastEmotionAt;
+                _faceSeenSayAt = self.LastSayAt;
+            }
+            else
+            {
+                if (self.LastEmotionAt.HasValue && self.LastEmotionAt != _faceSeenEmotionAt)
+                {
+                    _faceSeenEmotionAt = self.LastEmotionAt;
+                    string mapped = FacialExpressionMapper.FromEmotion(self.LastEmotion);
+                    if (mapped != null)
+                    {
+                        _faceHoldName = mapped;
+                        _faceHoldWeight = self.LastEmotionIntensity.HasValue
+                            ? Mathf.Clamp01((float)self.LastEmotionIntensity.Value)
+                            : (float)FacialExpressionMapper.DefaultEmoteWeight;
+                        _faceHoldUntil = _faceClock + (float)FacialExpressionMapper.EmoteHoldSeconds;
+                    }
+                }
+
+                if (self.LastSayAt.HasValue && self.LastSayAt != _faceSeenSayAt)
+                {
+                    _faceSeenSayAt = self.LastSayAt;
+                    if (!string.IsNullOrEmpty(self.LastSayText))
+                    {
+                        _faceSpeakStart = _faceClock;
+                        _faceSpeakUntil = _faceClock + (float)FacialExpressionMapper.SpeakSeconds(self.LastSayText);
+                    }
+                }
+            }
+
+            // Priority: the performance binding while its segment runs, else a recent emote,
+            // else the face relaxes to neutral. Blink and mouth are layered on top independently.
+            string target = null;
+            float targetWeight = 0f;
+            PerformanceExpressionDef binding = performance == null ? null : performance.Expression;
+            if (binding != null && !string.IsNullOrWhiteSpace(binding.Name) &&
+                (!binding.Weight.HasValue || binding.Weight.Value > 0.0))
+            {
+                target = FacialExpressionMapper.Canonical(binding.Name);
+                targetWeight = binding.Weight.HasValue
+                    ? Mathf.Clamp01((float)binding.Weight.Value)
+                    : 1f;
+            }
+            else if (_faceHoldName != null && _faceClock < _faceHoldUntil)
+            {
+                target = _faceHoldName;
+                targetWeight = _faceHoldWeight;
+            }
+
+            BlendFace(target, targetWeight, dt);
+            UpdateBlink();
+
+            float blink = (float)FacialExpressionMapper.BlinkWeight(
+                _faceBlinkStart < 0f ? -1.0 : _faceClock - _faceBlinkStart);
+            float mouth = (float)FacialExpressionMapper.MouthWeight(
+                _faceClock - _faceSpeakStart, _faceSpeakUntil - _faceSpeakStart);
+
+            if (_vrm10Face != null) ApplyVrm10Face(blink, mouth);
+            else ApplyVrm0Face(blink, mouth);
+        }
+
+        private void BlendFace(string target, float targetWeight, float dt)
+        {
+            if (!string.Equals(target, _faceActive, StringComparison.Ordinal))
+            {
+                _faceFading = _faceActive;
+                _faceFadingWeight = _faceWeight;
+                _faceActive = target;
+                _faceWeight = 0f;
+            }
+
+            // A snapped frame has no time to blend; apply the target at once.
+            float step = dt <= 0f ? 1f : dt / (float)FacialExpressionMapper.BlendSeconds;
+            _faceWeight = _faceActive == null ? 0f : Mathf.MoveTowards(_faceWeight, targetWeight, step);
+
+            if (_faceFading != null)
+            {
+                _faceFadingWeight = Mathf.MoveTowards(_faceFadingWeight, 0f, step);
+                if (_faceFadingWeight <= 0.0001f)
+                {
+                    _faceFading = null;
+                    _faceFadingWeight = 0f;
+                }
+            }
+        }
+
+        private void UpdateBlink()
+        {
+            if (_faceBlinkStart < 0f)
+            {
+                if (_faceClock >= _faceNextBlinkAt) _faceBlinkStart = _faceClock;
+                return;
+            }
+            if (_faceClock - _faceBlinkStart >= (float)FacialExpressionMapper.BlinkTotalSeconds)
+            {
+                _faceBlinkStart = -1f;
+                _faceBlinkIndex++;
+                _faceNextBlinkAt = _faceClock + (float)FacialExpressionMapper.BlinkInterval(_faceBlinkIndex);
+            }
+        }
+
+        /// <summary>
+        /// VRM 0.x: one call sets every driven channel; the merger keeps channels we never touch.
+        /// The list and the structs are reused, so a frame allocates nothing.
+        /// </summary>
+        private void ApplyVrm0Face(float blink, float mouth)
+        {
+            _vrm0FaceValues.Clear();
+            _vrm0FaceValues.Add(new KeyValuePair<BlendShapeKey, float>(
+                BlendShapeKey.CreateFromPreset(BlendShapePreset.Blink), blink));
+            if (_faceActive != null && _faceWeight > 0.0001f)
+                _vrm0FaceValues.Add(new KeyValuePair<BlendShapeKey, float>(Vrm0Key(_faceActive), _faceWeight));
+            if (_faceFading != null && _faceFadingWeight > 0.0001f)
+                _vrm0FaceValues.Add(new KeyValuePair<BlendShapeKey, float>(Vrm0Key(_faceFading), _faceFadingWeight));
+            if (mouth > 0.0001f)
+            {
+                // 0.x names mouth shapes by vowel: A reads as an open jaw, O rounds the lips.
+                _vrm0FaceValues.Add(new KeyValuePair<BlendShapeKey, float>(
+                    BlendShapeKey.CreateFromPreset(BlendShapePreset.A), mouth * 0.85f));
+                _vrm0FaceValues.Add(new KeyValuePair<BlendShapeKey, float>(
+                    BlendShapeKey.CreateFromPreset(BlendShapePreset.O), mouth * 0.25f));
+            }
+            _vrm0Face.SetValues(_vrm0FaceValues);
+            _vrm0Face.Apply();
+        }
+
+        /// <summary>
+        /// VRM 1.0: the expression controller ignores keys the model does not define, so unknown
+        /// custom names are safe. Blink and mouth are written every frame to avoid stale weights.
+        /// </summary>
+        private void ApplyVrm10Face(float blink, float mouth)
+        {
+            if (_vrm10Face.Runtime == null) return;
+            Vrm10RuntimeExpression expression = _vrm10Face.Runtime.Expression;
+            if (expression == null) return;
+
+            expression.SetWeight(ExpressionKey.Blink, blink);
+            expression.SetWeight(ExpressionKey.Aa, mouth * 0.85f);
+            expression.SetWeight(ExpressionKey.Oh, mouth * 0.25f);
+            if (_faceActive != null && _faceWeight > 0.0001f)
+                expression.SetWeight(Vrm10Key(_faceActive), _faceWeight);
+            if (_faceFading != null && _faceFadingWeight > 0.0001f)
+                expression.SetWeight(Vrm10Key(_faceFading), _faceFadingWeight);
+        }
+
+        /// <summary>Canonical preset name to the VRM 0.x blend-shape key. Surprised has no 0.x preset.</summary>
+        private static BlendShapeKey Vrm0Key(string name)
+        {
+            switch (name)
+            {
+                case FacialExpressions.Happy: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Joy);
+                case FacialExpressions.Angry: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Angry);
+                case FacialExpressions.Sad: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Sorrow);
+                case FacialExpressions.Relaxed: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Fun);
+                case FacialExpressions.Neutral: return BlendShapeKey.CreateFromPreset(BlendShapePreset.Neutral);
+                default: return BlendShapeKey.CreateUnknown(name);
+            }
+        }
+
+        /// <summary>Canonical preset name to the VRM 1.0 expression key.</summary>
+        private static ExpressionKey Vrm10Key(string name)
+        {
+            switch (name)
+            {
+                case FacialExpressions.Happy: return ExpressionKey.Happy;
+                case FacialExpressions.Angry: return ExpressionKey.Angry;
+                case FacialExpressions.Sad: return ExpressionKey.Sad;
+                case FacialExpressions.Relaxed: return ExpressionKey.Relaxed;
+                case FacialExpressions.Surprised: return ExpressionKey.Surprised;
+                case FacialExpressions.Neutral: return ExpressionKey.Neutral;
+                default: return ExpressionKey.CreateCustom(name);
+            }
         }
 
         /// <summary>
@@ -1445,6 +1700,8 @@ namespace AIRoom.Unity
             _avatar = null;
             _animator = null;
             _hips = null;
+            _vrm0Face = null;
+            _vrm10Face = null;
             _hasAvatar = false;
         }
     }

@@ -467,5 +467,69 @@ namespace AIRoom.Tests
             Assert.Equal(beforeGap.Clip, afterGap.Clip, "restore uses the steady state, not stored playback progress");
             Assert.True(performance.Body.Loop == true, "a looping body clip resumes its loop instead of replaying");
         }
+
+        // ---------------------------------------------------------------- R-PF-11
+
+        [Spec("R-PF-11", "emotions map to canonical VRM presets; unknown words keep the current face")]
+        public void EmotionMapping()
+        {
+            Assert.Equal(FacialExpressions.Happy, FacialExpressionMapper.FromEmotion("happy"));
+            Assert.Equal(FacialExpressions.Happy, FacialExpressionMapper.FromEmotion(" Joy "));
+            Assert.Equal(FacialExpressions.Happy, FacialExpressionMapper.FromEmotion("开心"));
+            Assert.Equal(FacialExpressions.Angry, FacialExpressionMapper.FromEmotion("生气"));
+            Assert.Equal(FacialExpressions.Sad, FacialExpressionMapper.FromEmotion("sorrow"));
+            Assert.Equal(FacialExpressions.Relaxed, FacialExpressionMapper.FromEmotion("calm"));
+            Assert.Equal(FacialExpressions.Surprised, FacialExpressionMapper.FromEmotion("惊喜"));
+            Assert.Equal(FacialExpressions.Neutral, FacialExpressionMapper.FromEmotion("neutral"));
+            Assert.Null(FacialExpressionMapper.FromEmotion("thoughtful"));
+            Assert.Null(FacialExpressionMapper.FromEmotion(""));
+            Assert.Null(FacialExpressionMapper.FromEmotion(null));
+
+            Assert.Equal(FacialExpressions.Happy, FacialExpressionMapper.Canonical(" HAPPY "));
+            Assert.Equal("smile_soft", FacialExpressionMapper.Canonical(" smile_soft "), "custom names keep spelling");
+            Assert.Null(FacialExpressionMapper.Canonical("  "));
+        }
+
+        [Spec("R-PF-11", "the speaking mouth is timed by text length with an envelope at both ends")]
+        public void SpeakingMouthTiming()
+        {
+            Assert.Near(FacialExpressionMapper.SpeakMinSeconds, FacialExpressionMapper.SpeakSeconds("好"), 0.0001);
+            Assert.Near(FacialExpressionMapper.SpeakMaxSeconds, FacialExpressionMapper.SpeakSeconds(new string('字', 100)), 0.0001);
+            Assert.Near(20 * FacialExpressionMapper.SpeakSecondsPerChar,
+                FacialExpressionMapper.SpeakSeconds(new string('字', 20)), 0.0001);
+            Assert.Near(FacialExpressionMapper.SpeakMinSeconds, FacialExpressionMapper.SpeakSeconds(""), 0.0001);
+
+            double duration = FacialExpressionMapper.SpeakSeconds(new string('字', 20));
+            Assert.Near(0.0, FacialExpressionMapper.MouthWeight(0.0, duration), 0.0001, "the jaw starts closed");
+            Assert.Near(0.0, FacialExpressionMapper.MouthWeight(duration, duration), 0.0001, "the jaw ends closed");
+            Assert.Near(0.0, FacialExpressionMapper.MouthWeight(-0.5, duration), 0.0001);
+            Assert.Near(0.0, FacialExpressionMapper.MouthWeight(1.0, 0.0), 0.0001, "no say, no mouth");
+
+            double max = 0.0;
+            for (double t = 0.0; t < duration; t += 0.01)
+                max = Math.Max(max, FacialExpressionMapper.MouthWeight(t, duration));
+            Assert.True(max > 0.5, "the jaw must visibly open during a say");
+            Assert.True(max <= 1.0, "mouth weight stays in range");
+        }
+
+        [Spec("R-PF-11", "blinks are deterministic, bounded and separated by a natural pause")]
+        public void BlinkTiming()
+        {
+            Assert.Near(0.0, FacialExpressionMapper.BlinkWeight(-0.1), 0.0001);
+            Assert.Near(0.0, FacialExpressionMapper.BlinkWeight(0.0), 0.0001);
+            Assert.Near(1.0, FacialExpressionMapper.BlinkWeight(
+                FacialExpressionMapper.BlinkCloseSeconds + FacialExpressionMapper.BlinkHoldSeconds * 0.5), 0.0001, "closed");
+            Assert.Near(0.0, FacialExpressionMapper.BlinkWeight(FacialExpressionMapper.BlinkTotalSeconds), 0.0001, "open again");
+
+            double previous = double.NaN;
+            for (int i = 0; i < 32; i++)
+            {
+                double interval = FacialExpressionMapper.BlinkInterval(i);
+                Assert.True(interval >= 2.2 && interval <= 4.8, "blink pause out of range: " + interval);
+                Assert.Near(interval, FacialExpressionMapper.BlinkInterval(i), 0.0, "deterministic");
+                Assert.True(double.IsNaN(previous) || Math.Abs(interval - previous) > 0.0001, "pauses must vary");
+                previous = interval;
+            }
+        }
     }
 }
