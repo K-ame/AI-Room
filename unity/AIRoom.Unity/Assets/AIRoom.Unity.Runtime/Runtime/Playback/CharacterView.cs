@@ -24,6 +24,10 @@ namespace AIRoom.Unity
         // The pelvis bone sits slightly above the actual seat contact; lift it so the mesh does not
         // sink into the chair.
         private const float SeatPelvisLift = 0.03f;
+        // A go_to to an object that only carries a seat anchor lands on the seat centre in the
+        // Core model, which would leave a standing body inside the furniture. The presentation
+        // layer steps out of it toward the open side of the room instead.
+        private const float StandApproachSide = 0.55f;
 
         // Lying rotates the avatar -90 degrees about X around its own origin (feet level), so the
         // body plane floats one back-thickness above the anchor. The VRM's back sits 0.127 m
@@ -50,11 +54,14 @@ namespace AIRoom.Unity
         private string _posture = "standing";
         private float _walkPhase;
         private bool _walking;
+        private float _walkBlend;
+        private float _headTurn;
 
-        // Ambient idle motion keeps a still character alive: breathing through the spine and a
-        // slow arm sway. Both stay below one degree so they read as life, not as a performance.
+        // Ambient idle motion keeps a still character alive: breathing through the spine, a slow
+        // weight shift and an arm sway. Angles stay small so they read as life, not a performance.
         private const float BreathPeriod = 4.8f;
         private const float SwayPeriod = 8.5f;
+        private const float ShiftPeriod = 13.0f;
         private float _idleClock;
 
         private RuntimeGltfInstance _avatarInstance;
@@ -93,6 +100,9 @@ namespace AIRoom.Unity
         // segments: Current.Segment is almost never the emote/say when a 4 Hz client looks.
         private VRMBlendShapeProxy _vrm0Face;
         private Vrm10Instance _vrm10Face;
+        // Fallback for avatars whose morph set exists but whose VRM expression declaration is
+        // empty (see RawFaceRig). Only one of the three face drivers is non-null.
+        private RawFaceRig _rawFace;
         // The model's own custom channels, keyed case-insensitively. BlendShapeKey and
         // ExpressionKey compare custom names ordinally, so a model that names its channel
         // "Surprised" would silently miss the "surprised" preset without this lookup.
@@ -280,6 +290,7 @@ namespace AIRoom.Unity
                 _hasAvatar = false;
                 _vrm0Face = null;
                 _vrm10Face = null;
+                _rawFace = null;
                 _vrm0CustomKeys.Clear();
                 _vrm10CustomKeys.Clear();
                 return false;
@@ -536,14 +547,22 @@ namespace AIRoom.Unity
 
             Vector3 travelTarget = Vector3.zero;
             float travelYaw = 0f;
+            string travelAnchorPose = null;
             bool hasTravelTarget = traveling &&
-                ResolveTravelDestination(travel, room, scene, out travelTarget, out travelYaw);
+                ResolveTravelDestination(travel, room, scene, out travelTarget, out travelYaw,
+                    out travelAnchorPose);
             if (hasTravelTarget)
             {
                 // A sit/lie/lean anchor is inside the furniture; stop beside it instead of
                 // climbing onto the mattress. The pose itself still resolves to the anchor when
-                // the segment ends, so Core state is untouched.
-                if (TryApproachPoint(travelTarget, travelYaw, travel.ToPosture, position, out Vector3 approach))
+                // the segment ends, so Core state is untouched. A go_to that stays standing
+                // steps out toward the room instead of standing on the seat.
+                if (!IsSeatPose(travel.ToPosture) && IsSeatPose(travelAnchorPose))
+                {
+                    if (TryStandPoint(travelTarget, room, out Vector3 standPoint))
+                        travelTarget = standPoint;
+                }
+                else if (TryApproachPoint(travelTarget, travelYaw, travel.ToPosture, position, out Vector3 approach))
                     travelTarget = approach;
                 travelTarget.y = 0f; // walk on the floor; the anchor height applies on arrival
                 if (float.IsNaN(travelYaw)) travelYaw = YawTo(position, travelTarget);
@@ -626,23 +645,38 @@ namespace AIRoom.Unity
                         _walking = true;
                         SetPosture("standing");
                     }
+                    _walkBlend = Mathf.MoveTowards(_walkBlend, 1f, deltaTime / 0.12f);
                     _walkPhase += Mathf.Clamp(walkSpeed, 0.6f, 2.2f) * deltaTime * 4.6f;
                     if (_walkPhase > Mathf.PI * 2f) _walkPhase %= Mathf.PI * 2f;
-                    if (_hasAvatar) ApplyWalkPose(_walkPhase);
+                    if (_hasAvatar) ApplyWalkPose(_walkPhase, _walkBlend);
                 }
                 else
                 {
+                    // Stopping mid-stride would snap the legs back to a straight stand. Keep
+                    // running the walk pose for a few frames while its amplitude falls away,
+                    // but never into a seat: there the seated pose owns the legs.
+                    bool settling = _walkBlend > 0.001f && _hasAvatar &&
+                                    string.Equals(posture, "standing", StringComparison.OrdinalIgnoreCase);
                     if (_walking)
                     {
                         _walking = false;
-                        if (_hasAvatar) ApplyAvatarPosture();
+                        if (_hasAvatar && !settling) ApplyAvatarPosture();
                     }
                     if (!string.Equals(posture, _posture, StringComparison.Ordinal))
                         SetPosture(posture);
-                    if (_hasAvatar)
+                    if (settling && string.Equals(_posture, "standing", StringComparison.OrdinalIgnoreCase))
                     {
-                        _idleClock += Mathf.Clamp(deltaTime, 0f, 0.1f);
-                        ApplyIdleMotion(_idleClock, posture);
+                        _walkBlend = Mathf.MoveTowards(_walkBlend, 0f, deltaTime * 4.5f);
+                        ApplyWalkPose(_walkPhase, _walkBlend);
+                    }
+                    else
+                    {
+                        _walkBlend = 0f;
+                        if (_hasAvatar)
+                        {
+                            _idleClock += Mathf.Clamp(deltaTime, 0f, 0.1f);
+                            ApplyIdleMotion(_idleClock, posture);
+                        }
                     }
                 }
             }
@@ -651,7 +685,7 @@ namespace AIRoom.Unity
             // and only glances at the observer. Turning the body with the camera made the avatar
             // sit with its back to the furniture. In clip mode the head starts from the clip pose
             // instead of the rest pose, so authored head motion is preserved.
-            UpdateHeadLook(gazeTarget, hasGaze, !_clipActive);
+            UpdateHeadLook(gazeTarget, hasGaze, !_clipActive, deltaTime);
 
             // The face is independent of the body layer: it keeps blinking while a clip plays and
             // reacts to zero-second emote/say segments through snapshot timestamps (R-PF-11).
@@ -691,6 +725,29 @@ namespace AIRoom.Unity
                 }
             }
 
+            // A VRM asset can carry the morph targets while declaring zero expression groups
+            // (legacy rips). The proxy then exists but every preset is a no-op, so the face
+            // would stay frozen with no warning. Only fall back when the declared controller
+            // has nothing of its own: a proper expression set always wins.
+            // UniVRM always seeds the 0.x proxy with one default preset clip per expression, even
+            // when the asset declared no groups. Those clips carry no bindings, so counting the
+            // clips would report a working face while every preset is a no-op. Count bindings.
+            int declared = 0;
+            if (_vrm0Face != null && _vrm0Face.BlendShapeAvatar != null)
+            {
+                foreach (BlendShapeClip faceClip in _vrm0Face.BlendShapeAvatar.Clips)
+                {
+                    if (faceClip == null) continue;
+                    if ((faceClip.Values != null && faceClip.Values.Length > 0) ||
+                        (faceClip.MaterialValues != null && faceClip.MaterialValues.Length > 0))
+                        declared++;
+                }
+            }
+            if (_vrm10Face != null && _vrm10Face.Runtime != null &&
+                _vrm10Face.Runtime.Expression != null)
+                declared += _vrm10Face.Runtime.Expression.ExpressionKeys.Count;
+            _rawFace = declared == 0 ? RawFaceRig.Build(avatar) : null;
+
             _faceClock = 0f;
             _faceBlinkStart = -1f;
             _faceBlinkIndex = 0;
@@ -707,8 +764,9 @@ namespace AIRoom.Unity
             _faceSeenEmotionAt = null;
             _faceSeenSayAt = null;
             _faceSeenInitialized = false;
+            _headTurn = 0f;
 
-            if (_vrm0Face == null && _vrm10Face == null)
+            if (_vrm0Face == null && _vrm10Face == null && _rawFace == null)
                 Debug.Log("[AIRoom] avatar has no VRM expression controller; facial motion is disabled.");
         }
 
@@ -719,7 +777,7 @@ namespace AIRoom.Unity
         /// </summary>
         private void ApplyFace(PerformanceDef performance, SelfState self, float deltaTime)
         {
-            if (!_hasAvatar || (_vrm0Face == null && _vrm10Face == null)) return;
+            if (!_hasAvatar || (_vrm0Face == null && _vrm10Face == null && _rawFace == null)) return;
 
             float dt = Mathf.Clamp(deltaTime, 0f, 0.1f);
             _faceClock += dt;
@@ -744,6 +802,8 @@ namespace AIRoom.Unity
                             ? Mathf.Clamp01((float)self.LastEmotionIntensity.Value)
                             : (float)FacialExpressionMapper.DefaultEmoteWeight;
                         _faceHoldUntil = _faceClock + (float)FacialExpressionMapper.EmoteHoldSeconds;
+                        Debug.Log("[AIRoom] face emote: " + mapped + " weight=" +
+                                  _faceHoldWeight.ToString("0.00") + " source=" + self.LastEmotion);
                     }
                 }
 
@@ -785,8 +845,27 @@ namespace AIRoom.Unity
             float mouth = (float)FacialExpressionMapper.MouthWeight(
                 _faceClock - _faceSpeakStart, _faceSpeakUntil - _faceSpeakStart);
 
-            if (_vrm10Face != null) ApplyVrm10Face(blink, mouth);
+            if (_rawFace != null) ApplyRawFace(blink, mouth);
+            else if (_vrm10Face != null) ApplyVrm10Face(blink, mouth);
             else ApplyVrm0Face(blink, mouth);
+        }
+
+        /// <summary>
+        /// Named-morph fallback for avatars without declared expressions. Channels are the same
+        /// ones the VRM path drives, so the face behaves identically: blink, speaking mouth,
+        /// and the emote that is currently fading in or out.
+        /// </summary>
+        private void ApplyRawFace(float blink, float mouth)
+        {
+            _rawFace.BeginFrame();
+            _rawFace.Set("blink", blink);
+            _rawFace.Set("a", mouth * 0.85f);
+            _rawFace.Set("o", mouth * 0.25f);
+            if (_faceActive != null && _faceWeight > 0.0001f)
+                _rawFace.Set(_faceActive, _faceWeight);
+            if (_faceFading != null && _faceFadingWeight > 0.0001f)
+                _rawFace.Set(_faceFading, _faceFadingWeight);
+            _rawFace.EndFrame();
         }
 
         private void BlendFace(string target, float targetWeight, float dt)
@@ -1033,7 +1112,7 @@ namespace AIRoom.Unity
             }
         }
 
-        private void UpdateHeadLook(Vector3 target, bool hasTarget, bool fromRest)
+        private void UpdateHeadLook(Vector3 target, bool hasTarget, bool fromRest, float deltaTime)
         {
             if (!_hasAvatar || _animator == null) return;
             Transform head = _animator.GetBoneTransform(HumanBodyBones.Head);
@@ -1047,21 +1126,35 @@ namespace AIRoom.Unity
                 if (_restPose.TryGetValue(head, out Quaternion headRest))
                     head.localRotation = headRest;
             }
-            if (!hasTarget) return;
 
             // Turn around the head's own crown axis instead of world up. Standing and sitting are
             // the same as before, but a lying avatar can still turn its face toward the room.
             Vector3 axis = head.up;
+            if (axis.sqrMagnitude < 1e-6f) axis = _avatar != null ? _avatar.up : Vector3.up;
             if (axis.sqrMagnitude < 1e-6f) return;
             axis.Normalize();
-            Vector3 facing = Vector3.ProjectOnPlane(head.TransformDirection(Vector3.forward), axis);
-            Vector3 direction = Vector3.ProjectOnPlane(target - head.position, axis);
-            if (facing.sqrMagnitude < 1e-6f || direction.sqrMagnitude < 1e-4f) return;
 
-            float delta = Mathf.Clamp(Vector3.SignedAngle(facing, direction, axis), -60f, 60f);
+            float targetTurn = 0f;
+            if (hasTarget)
+            {
+                Vector3 facing = Vector3.ProjectOnPlane(head.TransformDirection(Vector3.forward), axis);
+                Vector3 direction = Vector3.ProjectOnPlane(target - head.position, axis);
+                if (facing.sqrMagnitude >= 1e-6f && direction.sqrMagnitude >= 1e-4f)
+                    targetTurn = Mathf.Clamp(Vector3.SignedAngle(facing, direction, axis), -60f, 60f);
+            }
+
+            // A head that snaps to a new point turns like a turret. Ease the gaze over a moment
+            // of real time, and keep a sub-degree drift underneath it so a held gaze is never
+            // frozen. Offsets are relative to the rest pose, so nothing accumulates.
+            _headTurn = Mathf.MoveTowards(_headTurn, targetTurn, 200f * Mathf.Max(0f, deltaTime));
+            float drift = Mathf.Sin(_faceClock / 7.3f) * 0.7f +
+                          Mathf.Sin(_faceClock / 4.1f + 1.7f) * 0.35f;
+            float turn = _headTurn + drift;
+            if (Mathf.Abs(turn) < 1e-3f) return;
+
             if (neck != null)
-                neck.rotation = Quaternion.AngleAxis(delta * 0.35f, axis) * neck.rotation;
-            head.rotation = Quaternion.AngleAxis(delta * 0.65f, axis) * head.rotation;
+                neck.rotation = Quaternion.AngleAxis(turn * 0.35f, axis) * neck.rotation;
+            head.rotation = Quaternion.AngleAxis(turn * 0.65f, axis) * head.rotation;
         }
 
         private void SetPosture(string posture)
@@ -1105,6 +1198,12 @@ namespace AIRoom.Unity
                 position = zonePoint;
             }
 
+            // Standing at an object whose only anchor is a seat must not put the feet on the
+            // cushion: step out toward the open room.
+            if (anchor != null && IsSeatPose(anchor.Pose) && !IsSeatPose(self.Posture) &&
+                TryStandPoint(position, room, out Vector3 standPoint))
+                position = standPoint;
+
             bool hasAnchorFacing = anchor != null && anchor.Facing != null;
             if (hasAnchorFacing)
                 yaw = ResolveYaw(anchor.Facing, room, scene, position, yaw);
@@ -1141,10 +1240,11 @@ namespace AIRoom.Unity
         /// along the walk direction.
         /// </summary>
         private static bool ResolveTravelDestination(Segment seg, RoomDefinition room, SceneBuildResult scene,
-            out Vector3 position, out float yaw)
+            out Vector3 position, out float yaw, out string anchorPose)
         {
             position = Vector3.zero;
             yaw = float.NaN;
+            anchorPose = null;
             if (seg == null) return false;
 
             ObjectDef owner;
@@ -1157,8 +1257,56 @@ namespace AIRoom.Unity
             else if (!TryZoneFloorPoint(seg.ToZone, room, out position))
                 return false;
 
-            if (anchor != null && anchor.Facing != null)
-                yaw = ResolveYaw(anchor.Facing, room, scene, position, yaw);
+            if (anchor != null)
+            {
+                anchorPose = anchor.Pose;
+                if (anchor.Facing != null)
+                    yaw = ResolveYaw(anchor.Facing, room, scene, position, yaw);
+            }
+            return true;
+        }
+
+        private static bool IsSeatPose(string posture)
+        {
+            // Room anchors spell the pose as "sit"; Core posts the running posture as "sitting".
+            return string.Equals(posture, "sit", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(posture, "sitting", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(posture, "lie", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(posture, "lying", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(posture, "lean", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(posture, "leaning", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Where a standing body waits when the target object only has a seat anchor. The room
+        /// has no navigation mesh here, so "open" means the direction from the seat toward the
+        /// average anchor of everything in the room, which is always away from the wall a sofa
+        /// or desk is pushed against.
+        /// </summary>
+        private static bool TryStandPoint(Vector3 anchor, RoomDefinition room, out Vector3 point)
+        {
+            point = anchor;
+            Vector3 center = Vector3.zero;
+            int count = 0;
+            if (room != null && room.Objects != null)
+            {
+                foreach (ObjectDef obj in room.Objects)
+                {
+                    if (obj == null || obj.Anchors == null) continue;
+                    foreach (AnchorDef item in obj.Anchors)
+                    {
+                        if (item == null || item.Pos == null || item.Pos.Length < 3) continue;
+                        center += new Vector3(item.Pos[0], 0f, item.Pos[2]);
+                        count++;
+                    }
+                }
+            }
+            Vector3 direction = count > 0 ? center / count - anchor : Vector3.zero;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return false;
+            direction.Normalize();
+            point = anchor + direction * StandApproachSide;
+            point.y = 0f;
             return true;
         }
 
@@ -1537,6 +1685,8 @@ namespace AIRoom.Unity
             Aim(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, new Vector3(0.18f, -1f, 0.03f));
             Aim(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, new Vector3(-0.05f, -1f, 0.06f));
             Aim(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, new Vector3(0.05f, -1f, 0.06f));
+            RelaxFingers(true);
+            RelaxFingers(false);
         }
 
         /// <summary>
@@ -1546,24 +1696,46 @@ namespace AIRoom.Unity
         /// and the avatar would slowly corkscrew. The phase is driven by walking speed, so the
         /// feet keep pace with the body instead of sliding.
         /// </summary>
-        private void ApplyWalkPose(float phase)
+        private void ApplyWalkPose(float phase, float amplitude)
         {
             ResetAvatarPose();
             PoseStanding();
 
+            float a = Mathf.Clamp01(amplitude);
             float swing = Mathf.Sin(phase);
-            float legSwing = swing * 0.34f;
-            float armSwing = swing * 0.22f;
+            float stride = swing * 0.40f * a;
+            float armSwing = swing * 0.26f * a;
+            // The leg travelling forward bends at the knee; the planted one stays long. Without
+            // the lift the feet skate and the walk reads as a rigid pendulum.
+            float liftLeft = Mathf.Max(0f, Mathf.Cos(phase)) * a;
+            float liftRight = Mathf.Max(0f, -Mathf.Cos(phase)) * a;
 
-            Aim(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, new Vector3(-0.03f, -1f, legSwing));
-            Aim(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, new Vector3(0.03f, -1f, -legSwing));
-            Aim(HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, new Vector3(-0.02f, -1f, 0.02f + legSwing * 0.4f));
-            Aim(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, new Vector3(0.02f, -1f, 0.02f - legSwing * 0.4f));
+            // The pelvis leads the step and the ribcage counters it; that opposition is most of
+            // what separates a body walking from a model sliding across the floor.
+            AddBodyYaw(HumanBodyBones.Hips, -swing * 4.5f * a);
+
+            Aim(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, new Vector3(-0.03f, -1f, stride));
+            Aim(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, new Vector3(0.03f, -1f, -stride));
+            Aim(HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
+                new Vector3(-0.02f, -1f, 0.02f + stride * 0.15f - liftLeft * 0.6f));
+            Aim(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
+                new Vector3(0.02f, -1f, 0.02f - stride * 0.15f - liftRight * 0.6f));
+            Aim(HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes,
+                new Vector3(-0.03f, -0.12f - liftLeft * 0.3f, 1f));
+            Aim(HumanBodyBones.RightFoot, HumanBodyBones.RightToes,
+                new Vector3(0.03f, -0.12f - liftRight * 0.3f, 1f));
+
+            // A small forward lean places the weight over the leading foot.
+            AddBodyPitch(HumanBodyBones.Spine, 2.5f * a);
 
             Aim(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, new Vector3(-0.18f, -1f, 0.03f - armSwing));
             Aim(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, new Vector3(0.18f, -1f, 0.03f + armSwing));
-            Aim(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, new Vector3(-0.05f, -1f, 0.06f - armSwing * 0.6f));
-            Aim(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, new Vector3(0.05f, -1f, 0.06f + armSwing * 0.6f));
+            Aim(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, new Vector3(-0.05f, -1f, 0.06f - armSwing * 0.5f));
+            Aim(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, new Vector3(0.05f, -1f, 0.06f + armSwing * 0.5f));
+            AddBodyYaw(HumanBodyBones.Chest, swing * 3.2f * a);
+
+            // The body rises while the legs pass and drops at the widest point of the stride.
+            _avatar.localPosition = new Vector3(0f, (Mathf.Abs(Mathf.Cos(phase)) - 0.7f) * 0.02f * a, 0f);
         }
 
         /// <summary>
@@ -1575,22 +1747,37 @@ namespace AIRoom.Unity
         {
             if (!_hasAvatar || _animator == null) return;
 
+            bool standing = string.Equals(posture, "standing", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(posture, "leaning", StringComparison.OrdinalIgnoreCase);
+            // A finished walk leaves its vertical bob on the model; only a standing body lives
+            // at the floor height this layer controls.
+            if (standing) _avatar.localPosition = Vector3.zero;
+
             ResetAvatarPose();
             if (string.Equals(posture, "sitting", StringComparison.OrdinalIgnoreCase)) PoseSeated();
             else if (string.Equals(posture, "lying", StringComparison.OrdinalIgnoreCase)) PoseLying();
             else PoseStanding();
 
             float breath = Mathf.Sin(time * (Mathf.PI * 2f / BreathPeriod));
-            AddBodyPitch(HumanBodyBones.Spine, breath * 0.45f);
-            AddBodyPitch(HumanBodyBones.Chest, breath * 0.30f);
+            float shift = Mathf.Sin(time * (Mathf.PI * 2f / ShiftPeriod) + 0.7f);
+            float drift = Mathf.Sin(time * (Mathf.PI * 2f / SwayPeriod) + 2.1f);
+
+            AddBodyPitch(HumanBodyBones.Spine, breath * 0.55f);
+            AddBodyPitch(HumanBodyBones.Chest, breath * 0.35f + drift * 0.25f);
+
+            // Weight moves from one foot to the other over a much slower cycle than breathing;
+            // without it a standing body is a tripod even when the chest rises.
+            AddBodyRoll(HumanBodyBones.Spine, shift * 0.9f);
+            AddBodyRoll(HumanBodyBones.Chest, shift * 0.55f);
 
             // Seated hands stay on the desk; only standing and leaning bodies sway their arms.
-            if (string.Equals(posture, "standing", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(posture, "leaning", StringComparison.OrdinalIgnoreCase))
+            if (standing)
             {
-                float sway = Mathf.Sin(time * (Mathf.PI * 2f / SwayPeriod) + 1.3f);
-                AddBodyPitch(HumanBodyBones.LeftUpperArm, sway * 0.30f);
-                AddBodyPitch(HumanBodyBones.RightUpperArm, -sway * 0.30f);
+                AddBodyYaw(HumanBodyBones.Chest, shift * 1.5f);
+                AddBodyPitch(HumanBodyBones.LeftUpperArm, drift * 0.9f);
+                AddBodyPitch(HumanBodyBones.RightUpperArm, -drift * 0.8f);
+                AddBodyPitch(HumanBodyBones.LeftLowerArm, drift * 0.5f);
+                AddBodyPitch(HumanBodyBones.RightLowerArm, -drift * 0.45f);
             }
         }
 
@@ -1602,6 +1789,22 @@ namespace AIRoom.Unity
             // The avatar's own X axis runs across the shoulders in every posture (lying rotates
             // about X), so pitching around it reads as breathing rather than a sideways twist.
             transform.rotation = Quaternion.AngleAxis(degrees, _avatar.right) * transform.rotation;
+        }
+
+        private void AddBodyYaw(HumanBodyBones bone, float degrees)
+        {
+            if (Mathf.Abs(degrees) < 1e-4f) return;
+            Transform transform = _animator.GetBoneTransform(bone);
+            if (transform == null || _avatar == null) return;
+            transform.rotation = Quaternion.AngleAxis(degrees, _avatar.up) * transform.rotation;
+        }
+
+        private void AddBodyRoll(HumanBodyBones bone, float degrees)
+        {
+            if (Mathf.Abs(degrees) < 1e-4f) return;
+            Transform transform = _animator.GetBoneTransform(bone);
+            if (transform == null || _avatar == null) return;
+            transform.rotation = Quaternion.AngleAxis(degrees, _avatar.forward) * transform.rotation;
         }
 
         /// <summary>
@@ -1777,6 +1980,7 @@ namespace AIRoom.Unity
             _hips = null;
             _vrm0Face = null;
             _vrm10Face = null;
+            _rawFace = null;
             _vrm0CustomKeys.Clear();
             _vrm10CustomKeys.Clear();
             _hasAvatar = false;
