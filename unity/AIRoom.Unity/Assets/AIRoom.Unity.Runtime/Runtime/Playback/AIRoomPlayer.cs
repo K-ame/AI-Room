@@ -141,6 +141,7 @@ namespace AIRoom.Unity
         private string _quality = "high";
         private bool _vsync;
         private int _fpsCap = 60;
+        private bool _liveFrameRateLogged;
         private bool _pauseOnFocusLoss = true;
         private bool _cameraNavigation;
         private bool _focusPaused;
@@ -933,10 +934,33 @@ namespace AIRoom.Unity
             else
             {
                 OnDemandRendering.renderFrameInterval = 0;
-                QualitySettings.vSyncCount = ShouldVSync() ? 1 : 0;
-                Application.targetFrameRate = SurfaceFrameRate(
-                    _surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+                ApplyLiveFrameRate();
             }
+        }
+
+        /// <summary>
+        /// VSync owns the rate when it is on; the frame limit is documented in settings as only
+        /// applying without it. Capping a 60 Hz rate on a 144 Hz panel makes each frame wait a
+        /// different number of refreshes, which reads as stutter even at a perfect average rate.
+        /// </summary>
+        private void ApplyLiveFrameRate()
+        {
+            bool vsync = ShouldVSync();
+            int vSyncCount = vsync ? 1 : 0;
+            int targetFps = vsync
+                ? -1
+                : SurfaceFrameRate(_surface != null ? _surface.Kind : PlaybackSurfaceKind.Window);
+            // Compare against the live engine values, not a cached pair: the stopped/throttled
+            // paths write the frame rate directly, and resuming must put the live rate back.
+            bool changed = !_liveFrameRateLogged ||
+                           QualitySettings.vSyncCount != vSyncCount ||
+                           Application.targetFrameRate != targetFps;
+            QualitySettings.vSyncCount = vSyncCount;
+            Application.targetFrameRate = targetFps;
+            _liveFrameRateLogged = true;
+            if (changed)
+                Debug.Log("[AIRoom] frame policy vsync=" + vSyncCount + " targetFps=" + targetFps +
+                          " cap=" + _fpsCap);
         }
 
         private IEnumerator CaptureAndQuit(float elapsed)
@@ -1700,8 +1724,7 @@ namespace AIRoom.Unity
         {
             // A stopped or paused player keeps its low loop rate until it renders live again.
             if (_renderStopped || _renderThrottled) return;
-            QualitySettings.vSyncCount = ShouldVSync() ? 1 : 0;
-            Application.targetFrameRate = SurfaceFrameRate(kind);
+            ApplyLiveFrameRate();
         }
 
         /// <summary>The wallpaper surface caps itself at 30 fps (presentation-modes §5).</summary>
