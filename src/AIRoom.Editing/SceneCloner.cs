@@ -95,6 +95,7 @@ namespace AIRoom.Editing
                 ShadeShift = character.ShadeShift,
                 FaceToony = character.FaceToony,
                 FaceShift = character.FaceShift,
+                ReceiveShadows = character.ReceiveShadows,
                 RimColor = character.RimColor,
                 RimPower = character.RimPower,
                 RimLift = character.RimLift,

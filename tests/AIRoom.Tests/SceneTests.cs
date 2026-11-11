@@ -439,6 +439,7 @@ namespace AIRoom.Tests
                 {
                     ShadeClothColor = "#c5c0df",
                     ShadeToony = 0.85f,
+                    ReceiveShadows = false,
                     RimColor = "#95b8d7",
                     OutlineBodyScale = 0.004f
                 }
@@ -449,6 +450,7 @@ namespace AIRoom.Tests
             Assert.NotNull(normalized.Grade, "canonicalization dropped the grade block");
             Assert.Equal("#98a2cc", normalized.Look.ShadowColor);
             Assert.Equal("#c5c0df", normalized.Grade.Character.ShadeClothColor);
+            Assert.Equal(false, normalized.Grade.Character.ReceiveShadows);
             Assert.True(SceneCanonicalizer.AreEqual(scene, normalized), "normalization must preserve look and grade");
 
             var copy = Scene();
@@ -474,6 +476,7 @@ namespace AIRoom.Tests
                 {
                     ShadeClothColor = "#c5c0df",
                     ShadeToony = 0.85f,
+                    ReceiveShadows = false,
                     RimColor = "#95b8d7",
                     OutlineBodyScale = 0.004f
                 }
@@ -481,6 +484,9 @@ namespace AIRoom.Tests
             Assert.True(SceneCanonicalizer.AreEqual(scene, copy), "identical look and grade must compare equal");
             copy.Grade.Post.BloomIntensity = 0.5f;
             Assert.False(SceneCanonicalizer.AreEqual(scene, copy), "a grade difference must compare unequal");
+            copy.Grade.Post.BloomIntensity = 0.85f;
+            copy.Grade.Character.ReceiveShadows = true;
+            Assert.False(SceneCanonicalizer.AreEqual(scene, copy), "a receive_shadows difference must compare unequal");
         }
 
         [Spec("SC-10", "optional scene grade is range checked and never blocks playback")]

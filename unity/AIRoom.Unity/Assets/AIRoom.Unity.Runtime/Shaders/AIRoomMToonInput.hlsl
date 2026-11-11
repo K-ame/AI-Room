@@ -41,6 +41,7 @@ float4 _OutlineColor;
 float _Cutoff;
 float _BumpScale;
 float _ReceiveShadowRate;
+float _ReceiveShadowIgnore;
 float _ShadingGradeRate;
 float _ShadingShiftTextureScale;
 float _ShadeAttenuationMode;

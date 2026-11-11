@@ -96,6 +96,13 @@ namespace AIRoom.Core
         public float? ShadeShift { get; set; }
         public float? FaceToony { get; set; }
         public float? FaceShift { get; set; }
+        /// <summary>
+        /// Whether the avatar receives the key light's realtime shadow. Defaults to true (MToon
+        /// behaviour). A stylised avatar already carries its shading in the cel ramp, and moving
+        /// spring-bone hair casts a shadow that sweeps cel bands across the face and collar, so a
+        /// scene that wants stable cel shading sets this to false.
+        /// </summary>
+        public bool? ReceiveShadows { get; set; }
         public string RimColor { get; set; }
         public float? RimPower { get; set; }
         public float? RimLift { get; set; }

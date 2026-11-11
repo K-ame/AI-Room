@@ -252,6 +252,7 @@ namespace AIRoom.Editing
                 && Nullable.Equals(a.ShadeShift, b.ShadeShift)
                 && Nullable.Equals(a.FaceToony, b.FaceToony)
                 && Nullable.Equals(a.FaceShift, b.FaceShift)
+                && Nullable.Equals(a.ReceiveShadows, b.ReceiveShadows)
                 && a.RimColor == b.RimColor
                 && Nullable.Equals(a.RimPower, b.RimPower)
                 && Nullable.Equals(a.RimLift, b.RimLift)

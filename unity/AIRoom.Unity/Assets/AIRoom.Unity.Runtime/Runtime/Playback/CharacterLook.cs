@@ -86,6 +86,13 @@ namespace AIRoom.Unity
             // needs the ambient term to stay readable.
             material.SetFloat("_IndirectLightIntensity", 1f);
 
+            // Received shadow is opt-out. MToon rides the shadow attenuation on the cel ramp
+            // input, so with spring-bone hair moving every frame the hair's own shadow sweeps
+            // the terminator across the face and collar — the avatar appears to change colour.
+            // A toon avatar carries its shading in the ramp anyway, so a package can take it out
+            // of shadow reception; leaving the value unset keeps MToon's behaviour.
+            material.SetFloat("_ReceiveShadowIgnore", grade.ReceiveShadows == false ? 1f : 0f);
+
             SurfaceKind kind = Classify(material);
             switch (kind)
             {

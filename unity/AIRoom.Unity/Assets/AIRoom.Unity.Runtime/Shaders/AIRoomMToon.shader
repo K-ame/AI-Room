@@ -17,6 +17,10 @@ Shader "AIRoom/MToonURP"
         [Normal] _BumpMap ("Normal Texture", 2D) = "bump" {}
         _ReceiveShadowRate ("Receive Shadow", Range(0, 1)) = 1
         [NoScaleOffset] _ReceiveShadowTexture ("Receive Shadow Texture", 2D) = "white" {}
+        // AIRoom extension, outside the MToon contract: 1 makes the material ignore the
+        // realtime shadow that falls on it. An imported avatar keeps 0, which reproduces
+        // MToon 0.x exactly. See CharacterLook for why a cel-shaded avatar opts out.
+        _ReceiveShadowIgnore ("Ignore Receive Shadow", Range(0, 1)) = 0
         _ShadingGradeRate ("Shading Grade", Range(0, 1)) = 1
         [NoScaleOffset] _ShadingGradeTexture ("Shading Grade Texture", 2D) = "white" {}
         [NoScaleOffset] _ShadingShiftTexture ("Shading Shift Texture", 2D) = "black" {}
@@ -257,8 +261,11 @@ Shader "AIRoom/MToonURP"
 
                 Light mainLight = GetMainLight(input.shadowCoord);
                 half shadowAttenuation = mainLight.shadowAttenuation;
+                // MToon 0.x folds the shadow into the ramp input, and the receive rate only
+                // squares it; the AIRoom ignore flag is the opt-out (see the property comment).
                 half lightAttenuation = shadowAttenuation *
                     lerp(1.0h, shadowAttenuation, receiveShadow);
+                lightAttenuation = lerp(lightAttenuation, 1.0h, _ReceiveShadowIgnore);
                 half ramp = MToonShadeRamp(
                     dot(normalWS, mainLight.direction), lightAttenuation, shadingGrade, shadeShift);
                 half3 albedo = lerp(shade, lit.rgb, ramp);
@@ -309,7 +316,7 @@ Shader "AIRoom/MToonURP"
                             additionalColor *= step(0.0h, ndl);
                         #endif
                         additionalColor *= light.distanceAttenuation;
-                        additionalColor *= light.shadowAttenuation;
+                        additionalColor *= lerp(light.shadowAttenuation, 1.0h, _ReceiveShadowIgnore);
                         color += additionalAlbedo * additionalColor;
                     }
                 #endif

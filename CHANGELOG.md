@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Avatar shadow reception opt-out (2026-11-12)
+- A cel-shaded avatar could appear to change colour around the collar and upper chest while it idled. The avatar shipped with `receiveShadowRate = 1`, and the MToon 0.x path multiplies the key light's shadow attenuation into the cel ramp input; the spring-bone hair never stops moving, so its own shadow boundary sweeps the high-contrast white collar between the lit and shade tones. Static frames each look plausible, which is why screenshots missed it — the artifact lives in the motion. Disabling the key light's shadows made the collar's temporal range collapse from R7.7/G4.8/B2.9 to R3.7/G1.2/B1.2.
+- New optional `grade.character.receive_shadows` (default `true`, i.e. unchanged MToon behaviour). When a package sets it to `false`, `CharacterLook` enables the new `_ReceiveShadowIgnore` shader switch on every avatar material: the avatar stops receiving the realtime shadow and is shaped by its ramp and SH indirect light alone, while still casting its own shadow into the room. The switch is an AIRoom extension outside the MToon contract; imported materials keep 0.
+- Acceptance: a 30 s front capture with the new player holds the collar steady across 5 s samples with no moving shadow patches; spec **297 passed, 0 failed, 0 TODO**; Unity 6000.3.28f1 builds the Windows player.
+
 ### Pause card stays clickable while the window is paused (2026-11-10)
 - Pausing the window used to stop rendering entirely with `OnDemandRendering.renderFrameInterval`; IMGUI only dispatches events on frames that actually render, so every button on the pause card — Settings included — silently stopped responding (`--stats` measured `events=0` every second while paused). The window pause card now runs a real 4 Hz render loop instead of a frame-skip loop. Focus-loss pauses, hidden windows and the pet/wallpaper surfaces still hard-stop as before, and surface frame-rate overrides no longer fight the throttle.
 - Acceptance: with the pause card up, `--stats` reports GUI events and repaints every second; a synthesized click on 设置 opens the settings panel, and toggling 自由视角 there writes `"camera_navigation": true` to `state/runtime-pending.json`. Player, shell and the packaged `dist` were rebuilt; spec **292 passed, 0 failed, 0 TODO**.
