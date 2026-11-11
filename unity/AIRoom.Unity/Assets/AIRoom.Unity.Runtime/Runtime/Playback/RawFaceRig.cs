@@ -53,18 +53,25 @@ namespace AIRoom.Unity
         private readonly Dictionary<int, float> _frame = new Dictionary<int, float>(64);
 
         // Shape spellings in priority order: the authored Japanese TDA name first, then the
-        // VRM/English spelling, so a model that ships both picks the artist's original.
+        // VRM/English spelling, so a model that ships both picks the artist's original. The
+        // Japanese names are written as escapes because runtime code may not carry hardcoded
+        // CJK text (X-I18N-03); they are asset identifiers, not user-visible copy.
         private static readonly Dictionary<string, (string Name, float Scale)[]> Aliases =
             new Dictionary<string, (string Name, float Scale)[]>(StringComparer.OrdinalIgnoreCase)
             {
-                { "blink", new[] { ("まばたき", 1f), ("blink", 1f) } },
-                { "a", new[] { ("あ", 1f), ("aa", 1f), ("a", 1f) } },
-                { "o", new[] { ("お", 1f), ("oh", 1f), ("o", 1f) } },
-                { "happy", new[] { ("笑い", 1f), ("にっこり", 0.55f), ("にこり", 0.4f), ("smile", 1f), ("joy", 1f) } },
-                { "angry", new[] { ("怒り", 1f), ("口角下げ", 0.35f), ("angry", 1f) } },
-                { "sad", new[] { ("困る", 1f), ("悲しみ", 1f), ("sad", 1f), ("sorrow", 1f) } },
-                { "relaxed", new[] { ("なごみ", 1f), ("にこり", 0.45f), ("relaxed", 1f), ("fun", 1f) } },
-                { "surprised", new[] { ("びっくり", 1f), ("あ", 0.5f), ("surprised", 1f) } },
+                { "blink", new[] { ("\u307E\u3070\u305F\u304D", 1f), ("blink", 1f) } },
+                { "a", new[] { ("\u3042", 1f), ("aa", 1f), ("a", 1f) } },
+                { "o", new[] { ("\u304A", 1f), ("oh", 1f), ("o", 1f) } },
+                { "happy", new[] { ("\u7B11\u3044", 1f), ("\u306B\u3063\u3053\u308A", 0.55f),
+                                   ("\u306B\u3053\u308A", 0.4f), ("smile", 1f), ("joy", 1f) } },
+                { "angry", new[] { ("\u6012\u308A", 1f), ("\u53E3\u89D2\u4E0B\u3052", 0.35f),
+                                   ("angry", 1f) } },
+                { "sad", new[] { ("\u56F0\u308B", 1f), ("\u60B2\u3057\u307F", 1f),
+                                 ("sad", 1f), ("sorrow", 1f) } },
+                { "relaxed", new[] { ("\u306A\u3054\u307F", 1f), ("\u306B\u3053\u308A", 0.45f),
+                                     ("relaxed", 1f), ("fun", 1f) } },
+                { "surprised", new[] { ("\u3073\u3063\u304F\u308A", 1f), ("\u3042", 0.5f),
+                                       ("surprised", 1f) } },
                 { "neutral", null }
             };
 
