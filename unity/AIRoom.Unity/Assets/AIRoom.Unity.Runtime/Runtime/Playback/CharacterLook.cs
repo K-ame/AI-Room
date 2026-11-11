@@ -37,15 +37,18 @@ namespace AIRoom.Unity
         // supplies the world-space scale per surface.
         private const float OutlineWidth = 0.5f;
 
-        // Material names are not a reliable classification key: this Tda VRM ships them as
-        // "0".."17", so a name lookup never finds a face or a hair material and every slot
-        // receives the cloth ramp. The base texture name is what the artist named: body00 /
-        // face_Mikuv4x / hair_Mikuv4x / body02_MikuAp.
+        // Material names are not a reliable classification key: MMD-converted VRMs ship them as
+        // "0".."17", so a name lookup finds no face or hair material and every slot receives the
+        // cloth ramp. The artist's naming usually survives in the base texture instead
+        // (face_Mikuv4x / hair_Mikuv4x); VRoid exports do the opposite and keep the meaning in
+        // the material while naming every atlas "_01".."_21", so both are read.
         private enum SurfaceKind
         {
             Cloth,
             Hair,
-            Face
+            Face,
+            Skin,
+            Detail
         }
 
         public static void Apply(IEnumerable<Material> materials, AIRoom.Core.SceneCharacterGrade grade)
@@ -78,6 +81,11 @@ namespace AIRoom.Unity
 
             if (grade == null) return;
 
+            // The authored 0.1 drops almost all ambient/indirect light, which leaves a white
+            // VRoid face flat grey in this dark room. The room grade owns the mood; the avatar
+            // needs the ambient term to stay readable.
+            material.SetFloat("_IndirectLightIntensity", 1f);
+
             SurfaceKind kind = Classify(material);
             switch (kind)
             {
@@ -96,7 +104,18 @@ namespace AIRoom.Unity
                     if (!string.IsNullOrEmpty(grade.FaceTint))
                         material.SetColor("_Color", ParseLinear(grade.FaceTint, Color.white));
                     // No rim and no outline on skin: a Fresnel band across the cheek reads as
-                    // dirt, and the hair mesh already supplies the head silhouette.
+                    // dirt, and the hair mesh already supplies the head silhouette. VRoid face
+                    // materials author an outline pass, so switch the pass off explicitly.
+                    if (material.GetShaderPassEnabled("MToonOutline"))
+                        material.SetShaderPassEnabled("MToonOutline", false);
+                    break;
+                case SurfaceKind.Skin:
+                    // Arms and legs share the face's authored skin ramp. Keep the body contour:
+                    // unlike the face, limbs need the outline to separate from the clothes.
+                    ApplyFaceRamp(material, grade);
+                    if (!string.IsNullOrEmpty(grade.FaceTint))
+                        material.SetColor("_Color", ParseLinear(grade.FaceTint, Color.white));
+                    ApplyOutline(material, grade, false);
                     break;
                 case SurfaceKind.Cloth:
                     ApplyCelRamp(material,
@@ -105,6 +124,14 @@ namespace AIRoom.Unity
                         grade.ShadeShift ?? DefaultShadeShift);
                     ApplyRim(material, grade);
                     ApplyOutline(material, grade, false);
+                    break;
+                case SurfaceKind.Detail:
+                    // Eyes, mouth, brows and lash overlays carry their own authored colour and
+                    // usually ship with the outline pass disabled. A cel ramp, face tint or
+                    // outline across them reads as dirty eyes, so leave the imported material
+                    // alone apart from the depth/alpha repair below.
+                    if (material.GetShaderPassEnabled("MToonOutline"))
+                        material.SetShaderPassEnabled("MToonOutline", false);
                     break;
             }
             ApplyAlphaToCoverage(material);
@@ -143,14 +170,22 @@ namespace AIRoom.Unity
 
         private static SurfaceKind Classify(Material material)
         {
-            // Prefer the base texture name: it survives importers that rename the material.
+            // Texture and material name together: older atlases only carry the artist's naming
+            // in the texture (body00 / face_Mikuv4x), while VRoid exports keep it in the material
+            // (N00_000_00_Face_00_SKIN) and name every atlas "_01".."_21".
             Texture main = material.GetTexture("_MainTex");
-            string key = main != null && !string.IsNullOrEmpty(main.name)
-                ? main.name
-                : material.name ?? string.Empty;
+            string key = ((main != null ? main.name : string.Empty) + "|" +
+                          (material.name ?? string.Empty)).ToLowerInvariant();
 
             if (Contains(key, "hair")) return SurfaceKind.Hair;
+            // Overlays, not skin: the face ramp and tint would recolour the iris and mouth.
+            if (Contains(key, "eye") || Contains(key, "mouth") || Contains(key, "brow") ||
+                Contains(key, "eyeline") || Contains(key, "highlight") || Contains(key, "lash"))
+                return SurfaceKind.Detail;
             if (Contains(key, "face")) return SurfaceKind.Face;
+            // VRoid body skin (N00_000_00_Body_00_SKIN) is the same painted material as the
+            // face; a cloth ramp turns the arms and neck blue-grey next to a warm face.
+            if (Contains(key, "skin")) return SurfaceKind.Skin;
             return SurfaceKind.Cloth;
         }
 
