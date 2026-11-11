@@ -57,6 +57,25 @@ namespace AIRoom.Unity
         private float _walkBlend;
         private float _headTurn;
 
+        // Eyes lead the head: a nearby target is tracked with the eyes alone, and micro-saccades
+        // keep a held gaze from freezing. The posture rebuild resets the eye bones every frame,
+        // so these offsets are deltas from rest and never accumulate.
+        private float _eyeYaw;
+        private float _eyePitch;
+
+        // Where a seated body puts its hands. The package's verb decides: a work affordance at
+        // the seat (desk_pc -> chair/seat) has a surface to rest on; any other seat is a lap.
+        private bool _seatedWork;
+
+        // Holds the hair chains out of the cushion while seated; created with the avatar.
+        private HairSeatContact _hairSeat;
+
+        // Seat half-width folded into by the hair. It is a property of the furniture and the
+        // character's facing, so it is measured on arrival and reused while the anchor holds.
+        private float _seatHalfWidth = 0.62f;
+        private string _seatHalfWidthKey;
+        private Vector3 _seatHalfWidthRight;
+
         // Ambient idle motion keeps a still character alive: breathing through the spine, a slow
         // weight shift and an arm sway. Angles stay small so they read as life, not a performance.
         private const float BreathPeriod = 4.8f;
@@ -264,6 +283,10 @@ namespace AIRoom.Unity
                 CharacterLook.Apply(instance.Materials, _grade);
                 ReportAvatarMaterials(instance);
                 BindFace(avatar);
+                // Spring bones are simulated by UniVRM after our update; this component runs
+                // after that pass and folds the hair onto the seat plane when seated.
+                _hairSeat = avatar.AddComponent<HairSeatContact>();
+                _hairSeat.Bind(avatar.transform);
 
                 _capsule.gameObject.SetActive(false);
                 _marker.gameObject.SetActive(false);
@@ -291,6 +314,7 @@ namespace AIRoom.Unity
                 _vrm0Face = null;
                 _vrm10Face = null;
                 _rawFace = null;
+                _hairSeat = null;
                 _vrm0CustomKeys.Clear();
                 _vrm10CustomKeys.Clear();
                 return false;
@@ -540,6 +564,10 @@ namespace AIRoom.Unity
             // body layer therefore has to walk that segment itself: interpolate over the
             // remaining segment time instead of waiting for the jump at the end.
             ActiveSegment current = snapshot.Current;
+            // The running segment's verb tells the seated body whether a work surface is in
+            // front of it (desk_pc's work) or whether the hands belong on its lap.
+            _seatedWork = current != null && current.Segment != null &&
+                          string.Equals(current.Segment.Verb, "work", StringComparison.OrdinalIgnoreCase);
             Segment travel = current != null ? current.Segment : null;
             bool traveling = travel != null &&
                              string.Equals(travel.Kind, SegKinds.Travel, StringComparison.Ordinal) &&
@@ -623,6 +651,36 @@ namespace AIRoom.Unity
             string posture = traveling
                 ? "standing"
                 : (string.IsNullOrEmpty(self.Posture) ? "standing" : self.Posture);
+
+            // Seated hair must fold onto the cushion before the frame is drawn. The seat surface
+            // is approximated by the anchor height (the pelvis lift puts the body just above it);
+            // the radius covers the cushion under and around the character, so a tail that hangs
+            // past the front edge is still free to fall.
+            if (_hairSeat != null)
+            {
+                bool seated = string.Equals(posture, "sitting", StringComparison.OrdinalIgnoreCase);
+                Vector3 right = _avatar != null ? _avatar.right : _root.right;
+                float radius = _seatHalfWidth;
+                if (seated)
+                {
+                    string key = self.AnchorKey ?? string.Empty;
+                    if (!string.Equals(key, _seatHalfWidthKey, StringComparison.Ordinal) ||
+                        Vector3.Dot(right, _seatHalfWidthRight) < 0.9999f)
+                    {
+                        ResolveAnchor(self.AnchorKey, room, out ObjectDef seatObject, out _);
+                        _seatHalfWidth = SeatHalfWidth(seatObject, scene, right);
+                        _seatHalfWidthKey = key;
+                        _seatHalfWidthRight = right;
+                        radius = _seatHalfWidth;
+                    }
+                }
+                else
+                {
+                    // Standing frees the next seat to be measured on arrival.
+                    _seatHalfWidthKey = null;
+                }
+                _hairSeat.SetSeat(seated, _root.position, right, _root.position.y + 0.01f, radius);
+            }
 
             // A verb-bound body clip replaces the procedural pose while its segment runs. Travel
             // always keeps the procedural walk; without a matching performance the old pose remains.
@@ -1150,11 +1208,61 @@ namespace AIRoom.Unity
             float drift = Mathf.Sin(_faceClock / 7.3f) * 0.7f +
                           Mathf.Sin(_faceClock / 4.1f + 1.7f) * 0.35f;
             float turn = _headTurn + drift;
-            if (Mathf.Abs(turn) < 1e-3f) return;
+            if (Mathf.Abs(turn) >= 1e-3f)
+            {
+                if (neck != null)
+                    neck.rotation = Quaternion.AngleAxis(turn * 0.35f, axis) * neck.rotation;
+                head.rotation = Quaternion.AngleAxis(turn * 0.65f, axis) * head.rotation;
+            }
 
-            if (neck != null)
-                neck.rotation = Quaternion.AngleAxis(turn * 0.35f, axis) * neck.rotation;
-            head.rotation = Quaternion.AngleAxis(turn * 0.65f, axis) * head.rotation;
+            UpdateEyeLook(head, target, hasTarget, deltaTime);
+        }
+
+        /// <summary>
+        /// Aims the eye bones at the gaze target. The head covers the large turns; the eyes take
+        /// the last thirty degrees and carry a constant stream of micro-saccades, because a head
+        /// that turns while the eyes stay locked to the skull reads as a mannequin. Eye bones are
+        /// reset by the posture rebuild (and re-sampled by clips), so the rotation written here is
+        /// a delta from rest, never an accumulating offset.
+        /// </summary>
+        private void UpdateEyeLook(Transform head, Vector3 target, bool hasTarget, float deltaTime)
+        {
+            if (head == null) return;
+            Transform left = _animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            Transform right = _animator.GetBoneTransform(HumanBodyBones.RightEye);
+            if (left == null && right == null) return;
+
+            float targetYaw = 0f;
+            float targetPitch = 0f;
+            if (hasTarget)
+            {
+                Vector3 to = target - head.position;
+                if (to.sqrMagnitude > 1e-6f)
+                {
+                    to.Normalize();
+                    targetYaw = Mathf.Clamp(
+                        Mathf.Atan2(Vector3.Dot(to, head.right), Vector3.Dot(to, head.forward)) * Mathf.Rad2Deg,
+                        -30f, 30f);
+                    targetPitch = Mathf.Clamp(
+                        Mathf.Asin(Mathf.Clamp(Vector3.Dot(to, head.up), -1f, 1f)) * Mathf.Rad2Deg,
+                        -16f, 16f);
+                }
+            }
+
+            _eyeYaw = Mathf.MoveTowardsAngle(_eyeYaw, targetYaw, 260f * Mathf.Max(0f, deltaTime));
+            _eyePitch = Mathf.MoveTowardsAngle(_eyePitch, targetPitch, 220f * Mathf.Max(0f, deltaTime));
+
+            // Two incommensurate sines: the pattern does not repeat over a minute, so a held
+            // gaze scans and settles the way a living eye does instead of locking like glass.
+            float saccadeYaw = Mathf.Sin(_faceClock * 2.30f) * 0.8f +
+                               Mathf.Sin(_faceClock * 0.91f + 1.3f) * 0.5f;
+            float saccadePitch = Mathf.Sin(_faceClock * 1.77f + 0.4f) * 0.45f;
+
+            // Positive X rotation looks down on a +Z-forward bone, so the pitch is negated.
+            Quaternion look = Quaternion.AngleAxis(_eyeYaw + saccadeYaw, head.up) *
+                              Quaternion.AngleAxis(-(_eyePitch + saccadePitch), head.right);
+            if (left != null) left.rotation = look * left.rotation;
+            if (right != null) right.rotation = look * right.rotation;
         }
 
         private void SetPosture(string posture)
@@ -1162,6 +1270,43 @@ namespace AIRoom.Unity
             _posture = posture ?? "standing";
             if (_hasAvatar) ApplyAvatarPosture();
             else ApplyPosture(_posture, 1f);
+        }
+
+        /// <summary>
+        /// How far the seat furniture extends sideways from its anchor. Hair folded across the
+        /// cushion has to stop at the furniture edge, or a tail on a narrow chair lies flat in
+        /// the air beside it. Scene meshes are render-only, so the instance's world bounds
+        /// projected on the character's right axis stand in for the seat width.
+        /// </summary>
+        private static float SeatHalfWidth(ObjectDef seatObject, SceneBuildResult scene, Vector3 right)
+        {
+            const float fallback = 0.62f;
+            if (seatObject == null || scene == null) return fallback;
+            string node = !string.IsNullOrEmpty(seatObject.Node) ? seatObject.Node : seatObject.Id;
+            if (string.IsNullOrEmpty(node) ||
+                !scene.Instances.TryGetValue(node, out Transform instance) || instance == null)
+                return fallback;
+
+            Bounds bounds = default(Bounds);
+            bool has = false;
+            foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer == null) continue;
+                if (!has)
+                {
+                    bounds = renderer.bounds;
+                    has = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+            if (!has) return fallback;
+
+            Vector3 extents = bounds.extents;
+            float halfWidth = Mathf.Abs(right.x) * extents.x + Mathf.Abs(right.z) * extents.z;
+            return Mathf.Clamp(halfWidth, 0.28f, 1.2f);
         }
 
         private void ResolvePose(SelfState self, RoomDefinition room, SceneBuildResult scene,
@@ -1832,7 +1977,8 @@ namespace AIRoom.Unity
 
             // Torso: upright with a slight forward lean. The neck/head are handled every frame
             // by UpdateHeadLook, which keeps the head upright and aims the gaze.
-            Aim(HumanBodyBones.Spine, HumanBodyBones.Chest, new Vector3(0f, 1f, 0.06f));
+            Aim(HumanBodyBones.Spine, HumanBodyBones.Chest,
+                new Vector3(0f, 1f, _seatedWork ? 0.06f : -0.02f));
 
             // Arms: wrists rest on the desktop. The elbow hint points outward/down, which is
             // what stops the upper arm from twisting through the chest.
@@ -1841,12 +1987,36 @@ namespace AIRoom.Unity
             // The desk top in this room sits at world y 0.63 with the seat anchor at 0.44, so a
             // wrist bone two palm-thicknesses above the surface is y 0.22 in root space. Hands
             // flat, fingers curling slightly onto the surface.
+            //
+            // Without a work surface the same solve would hold the arms out over the knees,
+            // exactly as if a keyboard floated in front of the sofa. A lap is a different
+            // target: wrists settle on the thighs behind the knees, which is what a body with
+            // nowhere to put its hands actually does.
+            Vector3 wristLeft = _seatedWork
+                ? new Vector3(-0.14f, 0.22f, 0.30f)
+                : new Vector3(-0.13f, -0.10f, 0.21f);
+            Vector3 wristRight = _seatedWork
+                ? new Vector3(0.14f, 0.22f, 0.30f)
+                : new Vector3(0.13f, -0.10f, 0.21f);
+            // A hand on a lap drifts a couple of millimetres with the breath; a hand on a desk
+            // stays put. Either way the wrists never become stone.
+            if (!_seatedWork)
+            {
+                float fidget = Mathf.Sin(_idleClock * 0.7f) * 0.006f;
+                wristLeft.y += fidget;
+                wristRight.y -= fidget * 0.7f;
+            }
             SolveTwoBone(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
-                _root.TransformPoint(new Vector3(-0.14f, 0.22f, 0.30f)), elbowHintLeft);
+                _root.TransformPoint(wristLeft), elbowHintLeft);
             SolveTwoBone(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
-                _root.TransformPoint(new Vector3(0.14f, 0.22f, 0.30f)), elbowHintRight);
-            Aim(HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, new Vector3(-0.05f, -0.05f, 1f));
-            Aim(HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, new Vector3(0.05f, -0.05f, 1f));
+                _root.TransformPoint(wristRight), elbowHintRight);
+            Vector3 fingerDirection = _seatedWork
+                ? new Vector3(0f, -0.05f, 1f)
+                : new Vector3(0f, -0.30f, 1f);
+            Aim(HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal,
+                fingerDirection + new Vector3(-0.05f, 0f, 0f));
+            Aim(HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal,
+                fingerDirection + new Vector3(0.05f, 0f, 0f));
             RelaxFingers(true);
             RelaxFingers(false);
         }
