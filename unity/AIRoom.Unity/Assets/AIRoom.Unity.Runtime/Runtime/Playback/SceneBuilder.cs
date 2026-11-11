@@ -41,6 +41,17 @@ namespace AIRoom.Unity
         private readonly HashSet<string> _visiting = new HashSet<string>(StringComparer.Ordinal);
         private bool _disposed;
 
+        // glTF stores no mip chain, and glTFast's default skips generating one. A room is seen
+        // at a distance: the sofa weave and the floor planks are high-frequency textures seen at
+        // grazing angles, and without mips they beat against the pixel grid — a static render
+        // shows moiré bands, and in motion the whole surface crawls. Mipmaps plus anisotropy
+        // are image correctness, not styling, so every package gets them.
+        private static readonly ImportSettings ImportSettings = new ImportSettings
+        {
+            GenerateMipMaps = true,
+            AnisotropicFilterLevel = 4
+        };
+
         public SceneBuilder(LoadedPackage package, Transform parent)
         {
             _package = package ?? throw new ArgumentNullException(nameof(package));
@@ -103,7 +114,7 @@ namespace AIRoom.Unity
                     var baseUri = new Uri(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
                         ? directory
                         : directory + Path.DirectorySeparatorChar);
-                    bool loaded = await import.LoadFile(fullPath, baseUri);
+                    bool loaded = await import.LoadFile(fullPath, baseUri, ImportSettings);
                     if (!loaded)
                     {
                         result.Warnings.Add(PlayerText.F("player.warn.gltfRead", ("asset", asset)));
@@ -268,7 +279,14 @@ namespace AIRoom.Unity
         private static void ApplyOverride(Material material, MaterialOverrideDef over)
         {
             if (!string.IsNullOrEmpty(over.BaseColor) && material.HasProperty("_BaseColor"))
-                material.SetColor("_BaseColor", ColorUtil.Parse(over.BaseColor, material.GetColor("_BaseColor")));
+            {
+                // Authored colours are sRGB like every other colour in the scene document; the
+                // material holds linear values (the glTF factors it was built from are linear).
+                // Skipping this conversion made authored colours render roughly a gamma too bright.
+                Color baseColor;
+                if (ColorUtil.TryParse(over.BaseColor, out baseColor))
+                    material.SetColor("_BaseColor", ColorUtil.ToLinear(baseColor));
+            }
             if (!string.IsNullOrEmpty(over.EmissiveColor))
             {
                 Color emissive = ColorUtil.Parse(over.EmissiveColor, Color.black);
@@ -534,14 +552,21 @@ namespace AIRoom.Unity
     {
         public static Color Parse(string text, Color fallback)
         {
-            if (string.IsNullOrEmpty(text)) return fallback;
+            Color color;
+            return TryParse(text, out color) ? color : fallback;
+        }
+
+        public static bool TryParse(string text, out Color color)
+        {
+            color = default(Color);
+            if (string.IsNullOrEmpty(text)) return false;
             string value = text[0] == '#' ? text.Substring(1) : text;
-            if (value.Length != 6 && value.Length != 8) return fallback;
+            if (value.Length != 6 && value.Length != 8) return false;
             int r, g, b;
             if (!int.TryParse(value.Substring(0, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out r) ||
                 !int.TryParse(value.Substring(2, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out g) ||
                 !int.TryParse(value.Substring(4, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out b))
-                return fallback;
+                return false;
             float alpha = 1f;
             if (value.Length == 8)
             {
@@ -549,7 +574,8 @@ namespace AIRoom.Unity
                 if (int.TryParse(value.Substring(6, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out a))
                     alpha = a / 255f;
             }
-            return new Color(r / 255f, g / 255f, b / 255f, alpha);
+            color = new Color(r / 255f, g / 255f, b / 255f, alpha);
+            return true;
         }
 
         public static Color ToLinear(Color color)

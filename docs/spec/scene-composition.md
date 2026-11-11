@@ -66,7 +66,7 @@
 - `rot_euler_deg`：三个数，度，按 Y-X-Z 顺序应用；与 ADR-0009 的左手系一致。
 - `visible`：缺省 `true`。隐藏实例仍参与语义引用，但导出时必须由作者确认。
 - `role`：可选，作者给模型赋予的语义角色：`room_shell`（房间壳）、`floor`（地板）或留空。引擎不默认生成壳或地板，也不要求场景里存在它们；同一角色可以赋给多个实例（壳通常由多块墙组成）。
-- `material_overrides[]`：按 glTF 节点或材质名覆盖；字段为 `base_color`、`emissive_color`、`emissive_intensity`、`roughness`、`metallic`。
+- `material_overrides[]`：按 glTF 节点或材质名覆盖；字段为 `base_color`、`emissive_color`、`emissive_intensity`、`roughness`、`metallic`。`base_color` 与 `emissive_color` 是 sRGB `#RRGGBB`，写入材质前转换到线性空间，与灯光和环境色一致。
 
 ### 2.2 灯光
 
