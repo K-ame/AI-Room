@@ -94,7 +94,12 @@ namespace AIRoom.Core
             {
                 var now = _clock.Now;
                 AdvanceTo(now, notes);
-                result = PlanCore(request, now, notes);
+                if (_studio == null) result = PlanCore(request, now, notes);
+                else
+                {
+                    result = new PlanResult { Revision = _revision };
+                    result.Rejected.Add(Reject(-1, Reasons.InvalidParam, "studio_session"));
+                }
             }
             Dispatch(notes);
             return result;
@@ -186,6 +191,12 @@ namespace AIRoom.Core
         private void AdvanceTo(DateTime now, List<Action> notes)
         {
             if (now < _cursor) return;                       // clock went backwards: ignore
+            if (_studio != null)
+            {
+                AdvanceStudio(now, notes);
+                CheckDaypart(now);
+                return;
+            }
 
             int guard = 0;
             while (guard++ < 10000)
