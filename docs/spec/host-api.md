@@ -10,6 +10,7 @@ The Host's logic lives in the testable class `AirRoomHost`; `Program.Main` only 
 | `--help`, `-h` | Print usage and exit with code 0 without starting the world |
 | `--room <path>` | Required. Room description file. After loading, it is first validated with `RoomValidator`: `AirRoomHost.Start()` throws `ArgumentException` (the message lists all issues), and `Program` prints accordingly and exits with code 2 |
 | `--port <n>` | Default 8765. `0` means a random free port; after startup, print one line `listening on http://127.0.0.1:{port}` to standard output (for tests) |
+| `--studio-scene <path>` | Opt into the isolated [headless studio](studio.md), using the paired scene JSON. Off by default. |
 | `--data-dir <path>` | User data directory (§1.1). Defaults to a platform-specific choice; when given explicitly, it takes precedence |
 | `--portable` | Portable mode: the data directory is `airoom-data/` under the program's directory |
 | `--token-file <path>` | Default `<data>/token`. If it does not exist, generate 32 random bytes (64 hex digits) and write them with permissions readable only by the current user (0600 on Unix-like systems) |
@@ -68,6 +69,8 @@ Exit codes: `0` normal exit or `--diagnose` completed; `1` unhandled exception (
 | Method and path | Description | Request body | Success response |
 | --- | --- | --- | --- |
 | `GET /health` | Liveness check, **no token required** | — | 200 `{"ok":true,"version":"0.1.0"}` |
+| `POST /studio/v1/observe` | Studio only. Only health, shutdown and these two studio routes exist in this mode | `{}` | 200 `StudioObservation` |
+| `POST /studio/v1/decide` | Studio only. Authenticated, serialized single choice | `StudioRequest` | 200 `StudioReceipt` |
 | `POST /observe` | Equivalent to the `room_observe` tool | `{}` (may be empty) | 200 `ObserveResult` |
 | `POST /plan` | Equivalent to the `room_plan` tool | `PlanRequest` | 200 `PlanResult` (a rejected plan is also 200, `accepted=false`) |
 | `POST /log` | Equivalent to the `room_log` tool | `{"text":"..."}` | 200 `{"ok":true}` |

@@ -111,6 +111,10 @@ namespace AIRoom.Host
             {
                 TryRespond(context, 400, Error("bad_request", "request body is not valid JSON"));
             }
+            catch (StudioUnavailableException)
+            {
+                TryRespond(context, 503, Error("studio_unavailable", "studio suspended, check storage and restart"));
+            }
             catch (Exception ex)
             {
                 _output.WriteLine("airoom-host: request failed: " + ex.GetType().Name);
@@ -171,6 +175,21 @@ namespace AIRoom.Host
 
             switch (path)
             {
+                case "/studio/v1/observe":
+                    ValidateJson(body);
+                    Respond(context, 200, JsonSerializer.Serialize(_host.Studio.Observe(), AirJson.Compact));
+                    return;
+
+                case "/studio/v1/decide":
+                    var studioRequest = JsonSerializer.Deserialize<StudioRequest>(body, StudioSession.Strict);
+                    if (studioRequest == null)
+                    {
+                        Respond(context, 400, Error("bad_request", "studio request is required"));
+                        return;
+                    }
+                    Respond(context, 200, JsonSerializer.Serialize(_host.Studio.Decide(studioRequest), AirJson.Compact));
+                    return;
+
                 case "/health":
                     Respond(context, 200, JsonSerializer.Serialize(
                         new { ok = true, version = AirRoomHost.Version }, AirJson.Compact));
@@ -276,8 +295,10 @@ namespace AIRoom.Host
                 Encoding.UTF8.GetBytes(provided), Encoding.UTF8.GetBytes(_token));
         }
 
-        private static string AllowedMethods(string path)
+        private string AllowedMethods(string path)
         {
+            if (_host.Studio != null && path != "/health" && path != "/shutdown")
+                return path == "/studio/v1/observe" || path == "/studio/v1/decide" ? "POST" : null;
             switch (path)
             {
                 case "/health": return "GET";

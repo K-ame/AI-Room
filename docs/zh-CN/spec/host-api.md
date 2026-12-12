@@ -15,6 +15,7 @@ Host 的逻辑写在可测试的类 `AirRoomHost` 里，`Program.Main` 只做参
 | `--token-file <path>` | 默认 `<data>/token`。不存在则生成 32 字节随机数（64 位十六进制）并以仅当前用户可读的权限写入（类 Unix 为 0600） |
 | `--state <path>` | 默认 `<data>/state/airoom-state.json` |
 | `--no-persist` | 关闭世界快照持久化 |
+| `--studio-scene <path>` | 配套的场景 JSON 路径。显式开启[无画面工作室](../../spec/studio.md)，默认关闭 |
 | `--log-level <level>` | `info`（默认）或 `debug`；控制 `logs/` 下的滚动日志（operations §2） |
 | `--diagnose [<path>]` | 生成脱敏诊断 zip（默认写入数据目录）后以退出码 0 结束，不启动世界（operations §3） |
 | `--config <path>` | `WorldConfig` 的 JSON 覆盖，缺省项用默认值。`locale` 决定自动日志与计划拒绝详情的语言（`zh`/`en`/`ja`，默认 `zh`） |
@@ -68,6 +69,8 @@ v0.1 的 `~/.airoom/token` 与当前目录的 `airoom-state.json` 在首次启�
 | 方法与路径 | 说明 | 请求体 | 成功响应 |
 | --- | --- | --- | --- |
 | `GET /health` | 存活检查，**无需令牌** | — | 200 `{"ok":true,"version":"0.1.0"}` |
+| `POST /studio/v1/observe` | 仅限实验模式。此模式仅开放健康检查、关闭和这两个新接口 | `{}` | 200 `StudioObservation` |
+| `POST /studio/v1/decide` | 仅限实验模式。需令牌，串行处理一次选择 | `StudioRequest` | 200 `StudioReceipt` |
 | `POST /observe` | 等同工具 `room_observe` | `{}`（可为空） | 200 `ObserveResult` |
 | `POST /plan` | 等同工具 `room_plan` | `PlanRequest` | 200 `PlanResult`（计划被拒绝也是 200，`accepted=false`） |
 | `POST /log` | 等同工具 `room_log` | `{"text":"..."}` | 200 `{"ok":true}` |

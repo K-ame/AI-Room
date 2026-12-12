@@ -7,6 +7,7 @@ namespace AIRoom.Host
     public sealed class HostOptions
     {
         public string RoomPath { get; set; }
+        public string StudioScene { get; set; }
         /// <summary>0 picks a free port.</summary>
         public int Port { get; set; } = 8765;
         /// <summary>Explicit data directory; null uses the platform default (operations section 1).</summary>

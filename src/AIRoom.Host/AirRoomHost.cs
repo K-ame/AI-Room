@@ -22,6 +22,7 @@ namespace AIRoom.Host
         private readonly object _tickLock = new object();
 
         private World _world;
+        internal StudioSession Studio { get; private set; }
         private IClock _clock;
         private string _token;
         private StateStore _state;
@@ -95,18 +96,24 @@ namespace AIRoom.Host
                 ? (IClock)new SystemClock()
                 : new ScaledClock(_options.Speed));
 
-            _world = new World(room, config, _clock);
+            if (_options.StudioScene != null)
+                Studio = new StudioSession(_options, room, config, _clock, _dataDirectory);
+            else
+                _world = new World(room, config, _clock);
 
             var tokenPath = TokenStore.ResolvePath(_options.TokenFile, _dataDirectory);
             var legacyToken = string.IsNullOrEmpty(_options.TokenFile) ? HostDataPaths.LegacyTokenFile() : null;
             _token = TokenStore.LoadOrCreate(tokenPath, legacyToken, Notice);
 
-            var statePath = _options.Persist
+            var statePath = _options.Persist && Studio == null
                 ? (string.IsNullOrEmpty(_options.StatePath) ? HostDataPaths.StateFile(_dataDirectory) : _options.StatePath)
                 : null;
             if (statePath != null) StateStore.MigrateLegacy(statePath, HostDataPaths.LegacyStateFile(), Notice);
-            _state = new StateStore(statePath, _output);
-            _state.TryLoad(_world);
+            if (Studio == null)
+            {
+                _state = new StateStore(statePath, _output);
+                _state.TryLoad(_world);
+            }
 
             if (!string.IsNullOrEmpty(_options.WebhookUrl) || !string.IsNullOrEmpty(_options.WebhookCommand))
                 _outlet = new EventOutlet(_options.WebhookUrl, _options.WebhookCommand, _output);
@@ -246,7 +253,12 @@ namespace AIRoom.Host
                 _wake = null;
             }
 
-            SaveState();
+            if (Studio != null)
+            {
+                try { Studio.Close(); }
+                catch (Exception ex) { _output.WriteLine("airoom-host: studio save failed: " + ex.GetType().Name); }
+            }
+            else SaveState();
 
             if (_outlet != null)
             {
@@ -330,6 +342,11 @@ namespace AIRoom.Host
         {
             lock (_tickLock)
             {
+                if (Studio != null)
+                {
+                    Studio.Tick();
+                    return;
+                }
                 if (_world == null) throw new InvalidOperationException("host is not started");
 
                 _world.Tick();

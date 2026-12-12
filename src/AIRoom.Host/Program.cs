@@ -14,7 +14,7 @@ namespace AIRoom.Host
         /// </summary>
         internal static readonly string[] SupportedOptions =
         {
-            "--help", "--room", "--port", "--data-dir", "--portable", "--token-file", "--state",
+            "--help", "--room", "--studio-scene", "--port", "--data-dir", "--portable", "--token-file", "--state",
             "--no-persist", "--log-level", "--diagnose", "--config", "--speed", "--bystander", "--view",
             "--mock-agent", "--mock-seed", "--webhook", "--webhook-cmd", "--wake-cmd",
             "--wake-interval-min", "--wake-timeout-s", "--wake-max-per-hour", "--wake-min-gap-s"
@@ -114,6 +114,7 @@ namespace AIRoom.Host
             "       airoom-host --diagnose [<zip path>] [--room <path>]\n" +
             "\n" +
             "  --room <path>          room file (required unless --diagnose)\n" +
+            "  --studio-scene <path>  use paired scene for the headless studio protocol\n" +
             "  --port <n>             loopback port, default 8765; 0 picks a free port\n" +
             "  --data-dir <path>      user data directory (default: platform data directory)\n" +
             "  --portable             use airoom-data next to the executable\n" +
@@ -160,6 +161,9 @@ namespace AIRoom.Host
                         return null;
                     case "--room":
                         options.RoomPath = Value(args, ref i, arg, inline);
+                        break;
+                    case "--studio-scene":
+                        options.StudioScene = Value(args, ref i, arg, inline);
                         break;
                     case "--port":
                         options.Port = ParseInt(Value(args, ref i, arg, inline), arg, 0, 65535);

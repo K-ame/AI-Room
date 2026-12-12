@@ -70,6 +70,9 @@ namespace AIRoom.Core
             if (_studio == null) throw new InvalidOperationException("This is not a studio session.");
         }
 
+        private string StudioGoalVerb() => _current == null ? null :
+            (_current.Segment.Kind == SegKinds.Use ? "work" : "rest");
+
         private StudioObservation ReadStudio()
         {
             var s = _studio;
@@ -77,14 +80,15 @@ namespace AIRoom.Core
             {
                 SessionId = s.SessionId, Revision = _revision, NextRequestId = s.NextId, At = _cursor,
                 Gaze = _self.Gaze, Action = s.Action?.Copy(), LastAction = s.LastAction?.Copy(),
-                Holder = s.Holder, Fill = StudioFill(), DrinkStatus = DrinkStatus()
+                Holder = s.Holder, Fill = StudioFill(), DrinkStatus = DrinkStatus(),
+                Recent = _log.Recent(_config.RecentLogCount, _cursor)
             };
             if (_current != null)
             {
                 long duration = (long)(_current.Segment.Seconds * 1000);
                 result.Goal = new StudioGoal
                 {
-                    Id = s.GoalId, Verb = _current.Segment.Kind == SegKinds.Use ? "work" : "rest",
+                    Id = s.GoalId, Verb = StudioGoalVerb(),
                     DurationMs = duration, Paused = s.Paused,
                     ProgressMs = (duration * TimeSpan.TicksPerMillisecond - (_current.End - _cursor).Ticks)
                         / TimeSpan.TicksPerMillisecond

@@ -89,6 +89,7 @@ namespace AIRoom.Core
         public string Holder { get; set; }
         public string Fill { get; set; }
         public string DrinkStatus { get; set; }
+        public List<string> Recent { get; set; }
         public List<StudioChoice> Options { get; set; } = new List<StudioChoice>();
     }
 }
