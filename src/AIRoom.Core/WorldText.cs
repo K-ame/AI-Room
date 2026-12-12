@@ -18,6 +18,7 @@ namespace AIRoom.Core
             { "log.observer_arrived", "观察者来了" },
             { "log.observer_left", "观察者离开了" },
             { "log.use_done", "完成 {0} · {1}（约{2}分钟）" },
+            { "log.sip", "喝完了杯里的水" },
             { "log.idle_done", "在{0}{1}了约{2}分钟" },
             { "log.walked_to", "走到了{0}" },
             { "log.looked_observer", "看向了观察者" },
@@ -70,6 +71,7 @@ namespace AIRoom.Core
             { "log.observer_arrived", "Someone came to watch" },
             { "log.observer_left", "The observer left" },
             { "log.use_done", "Finished {0} · {1} (about {2} min)" },
+            { "log.sip", "Drank the remaining water" },
             { "log.idle_done", "Stayed {1} at {0} for about {2} min" },
             { "log.walked_to", "Walked to {0}" },
             { "log.looked_observer", "Looked at the observer" },
@@ -122,6 +124,7 @@ namespace AIRoom.Core
             { "log.observer_arrived", "観察者が来た" },
             { "log.observer_left", "観察者が離れた" },
             { "log.use_done", "{0}・{1}（約{2}分）を終えた" },
+            { "log.sip", "カップの水を飲み干した" },
             { "log.idle_done", "{0}で{1}まま約{2}分過ごした" },
             { "log.walked_to", "{0}へ歩いた" },
             { "log.looked_observer", "観察者の方を見た" },
@@ -220,6 +223,7 @@ namespace AIRoom.Core
         public string ApproachCancelled { get { return Get("log.approach_cancelled"); } }
 
         public string UseCompleted(string verb, string label, string minutes) { return Format("log.use_done", verb, label, minutes); }
+        public string DrankWater { get { return Get("log.sip"); } }
         public string IdleCompleted(string label, string posture, string minutes) { return Format("log.idle_done", label, posture, minutes); }
         public string WalkedTo(string label) { return Format("log.walked_to", label); }
         public string Mood(string emotion) { return Format("log.mood", emotion); }

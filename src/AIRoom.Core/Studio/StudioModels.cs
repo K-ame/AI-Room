@@ -3,6 +3,16 @@ using System.Collections.Generic;
 
 namespace AIRoom.Core
 {
+    /// <summary>Seated rig in metres in the studio frame. The two final values are
+    /// residuals of the hand and prop calibration relative to the planned contacts.</summary>
+    public sealed class StudioRig
+    {
+        public float UpperArmM { get; set; } = 0.30f;
+        public float ForearmM { get; set; } = 0.28f;
+        public float GripErrorM { get; set; }
+        public float RimErrorM { get; set; }
+    }
+
     /// <summary>The only part chosen by an agent. The client supplies the request envelope.</summary>
     public sealed class StudioChoice
     {

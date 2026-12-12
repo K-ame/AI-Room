@@ -26,7 +26,7 @@ namespace AIRoom.Core
                     // AdvanceTo only moves the internal cursor to now while idle; during an active segment it
                     // keeps the segment's start so the next segment can follow R-TIME-1. The snapshot still
                     // describes the world at "now", and playback uses this field to place clips and animation time.
-                    Cursor = now,
+                    Cursor = _studio == null ? now : _cursor,
                     Self = CloneSelf(_self),
                     ObjectStates = CloneStates(_objectStates),
                     Queue = CloneSteps(_queue),
@@ -46,6 +46,7 @@ namespace AIRoom.Core
         /// <summary>Replaces the current state with the snapshot (which must be from the same room).</summary>
         public void ImportSnapshot(WorldSnapshot snapshot)
         {
+            if (_studio != null) throw new InvalidOperationException("A studio requires its own checkpoint.");
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             if (!string.Equals(snapshot.RoomId, _room.Id, StringComparison.Ordinal))
                 throw new ArgumentException("快照来自另一个房间: " + snapshot.RoomId, nameof(snapshot));

@@ -344,6 +344,7 @@ namespace AIRoom.Core
         /// </summary>
         public void AbandonPlan()
         {
+            if (_studio != null) throw new InvalidOperationException("Use the studio abandon decision.");
             var notes = new List<Action>();
             lock (_lock)
             {
