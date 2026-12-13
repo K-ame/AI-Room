@@ -30,6 +30,8 @@ Select takes a selection string such as `inst:node`, `obj:item`, `anchor:owner/s
 
 Save uses the same canonical project files as the manual editor. Export saves if dirty, checks project, clip and setting validity, then writes a unique package under `.airoom-editor/exports`. Captures, exports and inbox contents stay out of the package. Close requires the latest revision and a clean document.
 
+Captures list the submitted `mesh_instances` and `proxy_instances` by scene id. A proxy is an approximate editing volume. Hidden branches and the selected camera rig are omitted. Objects outside the camera frustum or behind other objects can still appear in the lists. At most 750,000 triangles and 4,096 mesh parts are loaded per preview. The desktop viewport uses the same geometry and material overrides.
+
 ## External AI over stdio
 
 Start `airoom-mcp --editor <project-directory> --shell <path-to-airoom.exe>`. This profile exposes only editor tools. It accepts both the repository's discovery handshake and clients that begin with initialize. The original resident mode is unchanged. Omit --shell to attach only. With --shell, editor_inspect starts the editor if needed. The configured executable and project cannot be changed through tool arguments. Use --offscreen for unattended tests.

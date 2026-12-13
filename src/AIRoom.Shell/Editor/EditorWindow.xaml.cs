@@ -180,7 +180,7 @@ namespace AIRoom.Shell.Editor
                 Viewport.SetSnapSizes(_editorSettings.GridSize, _editorSettings.AngleSnapDeg,
                     _editorSettings.ScaleSnap);
                 Viewport.SetGridSize(_editorSettings.GridSize);
-                Viewport.SetProject(_document);
+                Viewport.SetProject(_document, Models);
 
                 _snap = _editorSettings.GridSnap;
                 _showGrid = _editorSettings.GridVisible;

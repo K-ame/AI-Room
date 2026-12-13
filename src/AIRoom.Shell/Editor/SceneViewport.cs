@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using AIRoom.Core;
 using AIRoom.Editing;
 using AIRoom.Shell.Localization;
+using AIRoom.Workbench;
 
 namespace AIRoom.Shell.Editor
 {
@@ -30,10 +31,9 @@ namespace AIRoom.Shell.Editor
     }
 
     /// <summary>
-    /// WPF 3D scene view. Scene geometry, camera navigation and editing data are real; the sample glTF only
-    /// contains node transforms, so readable proxy volumes stand in for imported meshes.
+    /// WPF 3D layout view with selectable glTF geometry and labeled fallback volumes.
     /// </summary>
-    public sealed class SceneViewport : Grid
+    public sealed partial class SceneViewport : Grid
     {
         private sealed class VisualEntry
         {
@@ -210,7 +210,9 @@ namespace AIRoom.Shell.Editor
 
             _flyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _flyTimer.Tick += FlyTimer_Tick;
-            _flyTimer.Start();
+            Loaded += (_, __) => _flyTimer.Start();
+            Unloaded += (_, __) => _flyTimer.Stop();
+            SizeChanged += (_, __) => { if (_previewCamera != null) PreviewCamera(_previewCamera); };
         }
 
         public event Action<object> SelectionRequested;
@@ -233,7 +235,7 @@ namespace AIRoom.Shell.Editor
 
         public string StatsSummary => LocalizationManager.Instance.Format("editor.viewport.stats",
             ("instances", _scene == null || _scene.Instances == null ? 0 : _scene.Instances.Count),
-            ("meshes", _proxyCount));
+            ("meshes", _proxyCount + _partCount));
 
         public double FieldOfView => _camera.FieldOfView;
         public bool HasRenderFrame => _frameImage.Source != null;
@@ -264,9 +266,10 @@ namespace AIRoom.Shell.Editor
             if (had) RebuildOverlay();
         }
 
-        public void SetProject(ProjectDocument document)
+        public void SetProject(ProjectDocument document, ProjectModels models = null)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
+            _models = models;
             _scene = document.Scene;
             _room = document.Room;
             Rebuild();
@@ -414,8 +417,11 @@ namespace AIRoom.Shell.Editor
             _suppressCameraEvent = true;
             try
             {
+                // Project cameras store vertical field of view. WPF and the live viewport link take horizontal.
+                double aspect = ActualWidth > 0 && ActualHeight > 0 ? ActualWidth / ActualHeight : 16.0 / 9;
+                double vertical = Math.Clamp((double)(camera.FovDeg ?? 60), 10, 120);
                 SetCameras(position, lookAt - position,
-                    camera.FovDeg.HasValue ? Math.Max(10, Math.Min(120, camera.FovDeg.Value)) : 60);
+                    360.0 / Math.PI * Math.Atan(Math.Tan(vertical * Math.PI / 360.0) * aspect));
             }
             finally
             {
@@ -456,6 +462,11 @@ namespace AIRoom.Shell.Editor
             _objectFocus.Clear();
             _hovered = null;
             _proxyCount = 0;
+            _meshInstances.Clear();
+            _proxyInstances.Clear();
+            _assets.Clear();
+            _triangleCount = 0;
+            _partCount = 0;
 
             AddGround();
             BuildInstances();
@@ -476,7 +487,7 @@ namespace AIRoom.Shell.Editor
 
         private void AddGround()
         {
-            AddPlane(_world, new Point3D(2.0, -0.035, 1.8), 70, 70, GroundMaterial(), null, false);
+            AddPlane(_world, new Point3D(2.0, -0.035, 1.8), 70, 70, GroundMaterial());
 
             if (_showGrid && _previewCamera == null)
             {
@@ -509,37 +520,31 @@ namespace AIRoom.Shell.Editor
 
             var transforms = new Dictionary<string, Transform3D>(StringComparer.Ordinal);
             var visiting = new HashSet<string>(StringComparer.Ordinal);
-            var objects = new Dictionary<string, ObjectDef>(StringComparer.Ordinal);
-            foreach (var obj in _room == null ? new List<ObjectDef>() : _room.Objects ?? new List<ObjectDef>())
-            {
-                if (obj == null) continue;
-                string key = string.IsNullOrEmpty(obj.Node) ? obj.Id : obj.Node;
-                if (!string.IsNullOrEmpty(key)) objects[key] = obj;
-            }
-
             foreach (var instance in _scene.Instances)
             {
                 if (instance == null) continue;
                 if (_previewCamera != null && (instance.Id == _previewCamera.Node || !VisibleInShot(instance)))
                     continue;
                 Transform3D transform = BuildTransform(instance, transforms, visiting);
-                if (string.Equals(instance.Id, "room_shell", StringComparison.Ordinal))
+                _pivots[instance] = transform.Transform(new Point3D());
+                if (TryBuildMesh(instance, transform))
+                {
+                    _meshInstances.Add(instance.Id);
+                    continue;
+                }
+                _proxyInstances.Add(instance.Id);
+                if (instance.Role == SceneInstanceRoles.RoomShell || instance.Id == "room_shell" ||
+                    (instance.Node ?? "").EndsWith("RoomShell", StringComparison.OrdinalIgnoreCase))
                 {
                     BuildRoomShell(instance, transform);
                     continue;
                 }
 
                 ProxySpec spec = ProxyFor(instance);
-                ObjectDef owner;
-                objects.TryGetValue(instance.Id, out owner);
                 Point3D center = new Point3D(0, spec.CenterAnchored ? 0 : spec.Size.Y / 2.0, 0);
-                AddBox(_world, transform, center, spec.Size, spec.Color, instance, false);
+                AddBox(_world, transform, center, spec.Size, OverrideColor(instance, spec.Color), instance, false);
                 _proxyCount++;
-                _pivots[instance] = transform.Transform(new Point3D(0, 0, 0));
-                if (instance.Visible)
-                {
-                    AddContactShadow(transform, center, spec.Size);
-                }
+                if (!spec.CenterAnchored && VisibleInShot(instance)) AddContactShadow(transform, spec.Size);
             }
         }
 
@@ -816,15 +821,17 @@ namespace AIRoom.Shell.Editor
         private void AddBox(Model3DGroup group, Transform3D transform, Point3D center, Size3D size,
             Color color, object tag, bool unlit = false)
         {
-            Material baseMaterial = unlit ? UnlitMaterial(color) : LitMaterial(color);
-            var model = new GeometryModel3D(UnitBox, baseMaterial) { BackMaterial = baseMaterial };
-
             var layout = new Transform3DGroup();
             layout.Children.Add(new ScaleTransform3D(size.X, size.Y, size.Z));
             layout.Children.Add(new TranslateTransform3D(center.X, center.Y, center.Z));
             if (transform != null) layout.Children.Add(transform.Clone());
-            model.Transform = layout;
+            AddGeometry(group, UnitBox, layout, color, tag, unlit);
+        }
 
+        private void AddGeometry(Model3DGroup group, MeshGeometry3D mesh, Transform3D transform, Color color, object tag, bool unlit)
+        {
+            Material baseMaterial = unlit ? UnlitMaterial(color) : LitMaterial(color);
+            var model = new GeometryModel3D(mesh, baseMaterial) { BackMaterial = baseMaterial, Transform = transform };
             group.Children.Add(model);
             _visuals[model] = new VisualEntry
             {
@@ -839,30 +846,13 @@ namespace AIRoom.Shell.Editor
             if (tag != null)
             {
                 _hitTags[model] = tag;
-                ExpandBounds(tag, layout, center, size);
-                if (!_focusPoints.ContainsKey(tag))
-                    _focusPoints[tag] = transform == null ? center : transform.Transform(center);
+                // GeometryModel3D.Bounds already includes its complete transform.
+                Rect3D bounds = model.Bounds;
+                if (_bounds.TryGetValue(tag, out var previous)) bounds.Union(previous);
+                _bounds[tag] = bounds;
+                _focusPoints[tag] = new Point3D(bounds.X + bounds.SizeX / 2, bounds.Y + bounds.SizeY / 2,
+                    bounds.Z + bounds.SizeZ / 2);
             }
-        }
-
-        private void ExpandBounds(object tag, Transform3D transform, Point3D center, Size3D size)
-        {
-            if (tag == null) return;
-            var rect = Rect3D.Empty;
-            double hx = size.X / 2.0;
-            double hy = size.Y / 2.0;
-            double hz = size.Z / 2.0;
-            for (int i = 0; i < 8; i++)
-            {
-                var point = new Point3D(
-                    center.X + ((i & 1) == 0 ? -hx : hx),
-                    center.Y + ((i & 2) == 0 ? -hy : hy),
-                    center.Z + ((i & 4) == 0 ? -hz : hz));
-                rect.Union(transform.Transform(point));
-            }
-
-            Rect3D existing;
-            _bounds[tag] = _bounds.TryGetValue(tag, out existing) ? Rect3D.Union(existing, rect) : rect;
         }
 
         private void AddLine(Model3DGroup group, Point3D from, Point3D to, double thickness,
@@ -903,7 +893,7 @@ namespace AIRoom.Shell.Editor
         }
 
         private void AddPlane(Model3DGroup group, Point3D center, double width, double depth,
-            Material material, object tag, bool register)
+            Material material)
         {
             var model = new GeometryModel3D(CreatePlaneMesh(), material) { BackMaterial = material };
             var layout = new Transform3DGroup();
@@ -911,19 +901,16 @@ namespace AIRoom.Shell.Editor
             layout.Children.Add(new TranslateTransform3D(center.X, center.Y, center.Z));
             model.Transform = layout;
             group.Children.Add(model);
-            if (register && tag != null)
-            {
-                _hitTags[model] = tag;
-                ExpandBounds(tag, layout, center, new Size3D(width, 0.01, depth));
-            }
         }
 
-        private void AddContactShadow(Transform3D transform, Point3D localCenter, Size3D size)
+        private void AddContactShadow(Transform3D transform, Size3D size)
         {
             if (size.Y < 0.05 || size.X < 0.08 || size.Z < 0.08) return;
             Point3D world = transform.Transform(new Point3D(0, 0, 0));
-            double width = Math.Max(size.X, size.Z) * 1.8;
-            double depth = Math.Max(0.5, Math.Max(size.X, size.Z) * 1.8);
+            if (Math.Abs(world.Y) > .025) return;
+            var extents = transform.TransformBounds(new Rect3D(0, 0, 0, size.X, 0, size.Z));
+            double width = extents.SizeX * 1.65;
+            double depth = extents.SizeZ * 1.65;
             var brush = new RadialGradientBrush
             {
                 GradientStops = new GradientStopCollection
@@ -936,7 +923,7 @@ namespace AIRoom.Shell.Editor
             brush.Freeze();
             var material = new DiffuseMaterial(brush);
             material.Freeze();
-            AddPlane(_world, new Point3D(world.X, world.Y + 0.003, world.Z), width, depth, material, null, false);
+            AddPlane(_world, new Point3D(world.X, world.Y + 0.026, world.Z), width, depth, material);
         }
 
         private static Material GroundMaterial()
@@ -1164,9 +1151,8 @@ namespace AIRoom.Shell.Editor
         private double GizmoSize(Point3D pivot)
         {
             double distance = (_eye - pivot).Length;
-            double height = Math.Max(240, ActualHeight);
             double fov = _camera.FieldOfView * Math.PI / 180.0;
-            double size = distance * Math.Tan(fov / 2.0) * 2.0 * (92.0 / height);
+            double size = distance * Math.Tan(fov / 2.0) * 2.0 * (92.0 / Math.Max(ActualWidth, 1));
             return Math.Max(0.32, Math.Min(4.5, size));
         }
 
@@ -1336,11 +1322,11 @@ namespace AIRoom.Shell.Editor
             direction.Normalize();
             _camera.Position = position;
             _camera.LookDirection = direction;
-            _camera.UpDirection = new Vector3D(0, 1, 0);
+            _camera.UpDirection = Math.Abs(direction.Y) > 0.99999 ? new Vector3D(0, 0, 1) : new Vector3D(0, 1, 0);
             _camera.FieldOfView = fov;
             _overlayCamera.Position = position;
             _overlayCamera.LookDirection = direction;
-            _overlayCamera.UpDirection = new Vector3D(0, 1, 0);
+            _overlayCamera.UpDirection = _camera.UpDirection;
             _overlayCamera.FieldOfView = fov;
         }
 
@@ -2033,8 +2019,8 @@ namespace AIRoom.Shell.Editor
             double fov = _camera.FieldOfView * Math.PI / 180.0;
             double half = Math.Tan(fov / 2.0);
             double aspect = width / height;
-            double ndcX = (2.0 * point.X / width - 1.0) * half * aspect;
-            double ndcY = (1.0 - 2.0 * point.Y / height) * half;
+            double ndcX = (2.0 * point.X / width - 1.0) * half;
+            double ndcY = (1.0 - 2.0 * point.Y / height) * half / aspect;
             Vector3D direction = forward + right * ndcX + up * ndcY;
             direction.Normalize();
             return new Ray(_camera.Position, direction);
@@ -2080,8 +2066,8 @@ namespace AIRoom.Shell.Editor
             double fov = _camera.FieldOfView * Math.PI / 180.0;
             double half = Math.Tan(fov / 2.0);
             double aspect = width / height;
-            double ndcX = Vector3D.DotProduct(relative, right) / (depth * half * aspect);
-            double ndcY = Vector3D.DotProduct(relative, up) / (depth * half);
+            double ndcX = Vector3D.DotProduct(relative, right) / (depth * half);
+            double ndcY = Vector3D.DotProduct(relative, up) * aspect / (depth * half);
             return new Point((ndcX + 1.0) / 2.0 * width, (1.0 - ndcY) / 2.0 * height);
         }
 

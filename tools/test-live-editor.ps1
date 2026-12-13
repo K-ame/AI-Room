@@ -91,6 +91,31 @@ try {
     $null = Invoke-EditorCommand import @{asset = '../alternate.gltf'} 'invalid_argument'
     $import = Invoke-EditorCommand import @{asset = 'alternate.gltf'}
     Assert-EditorResult ($import.result.asset -eq 'assets/alternate.gltf') 'asset import'
+    # Put one real mesh at the camera target in this disposable copy. Verify geometry, not just PNG encoding.
+    $positions = [single[]]@(0,0,0, 0.5,0,0, 0,0.5,0)
+    $bytes = [byte[]]::new(36)
+    [Buffer]::BlockCopy($positions, 0, $bytes, 0, 36)
+    $probe = @'
+{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"Probe","mesh":0}],
+"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+"buffers":[{"uri":"data:application/octet-stream;base64,BYTES","byteLength":36}],
+"bufferViews":[{"buffer":0,"byteLength":36}],
+"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0.5,0.5,0]}]}
+'@
+    [IO.File]::WriteAllText((Join-Path $inbox 'probe.gltf'), $probe.Replace('BYTES', [Convert]::ToBase64String($bytes)), $utf8)
+    $null = Invoke-EditorCommand import @{asset = 'probe.gltf'}
+    $mesh = Invoke-EditorCommand asset @{asset = 'assets/probe.gltf'; node = 'Probe'}
+    Assert-EditorResult ($mesh.result.bounds.min[0] -eq -0.5 -and $mesh.result.nodes[0].triangles -eq 1) 'mesh bounds'
+    $null = Invoke-EditorCommand apply @{plan = @{schema = 'airoom.edit-plan/0.1'; operations = @(
+        @{op = 'add_instance'; instance = @{id = 'preview_probe'; asset = 'assets/probe.gltf'; node = 'Probe'; pos = @(1.45,0.75,0.9)}}
+    )}}
+    $measured = Invoke-EditorCommand capture @{camera = 'cam_main'}
+    Assert-EditorResult (($measured.result.mesh_instances -contains 'preview_probe') -and
+        ($measured.result.proxy_instances -contains 'desk_main') -and
+        ($measured.result.proxy_instances -notcontains 'mouse_01')) 'rendering inventory'
+    Assert-EditorResult ((Get-FileHash -LiteralPath $measured.result.path).Hash -ne
+        (Get-FileHash -LiteralPath $shot.result.path).Hash) 'visible mesh changed the frame'
+    $null = Invoke-EditorCommand undo
     # The sample declares demonstration clips without the corresponding files.
     # Repair the disposable copy through the same API an author uses.
     $validation = Invoke-EditorCommand validate

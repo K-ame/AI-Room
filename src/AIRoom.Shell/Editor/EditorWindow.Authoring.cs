@@ -146,7 +146,7 @@ namespace AIRoom.Shell.Editor
             var view = new SceneViewport { Width = 960, Height = 540 };
             view.SetShowGrid(false);
             view.SetShowOverlays(false);
-            view.SetProject(_document);
+            view.SetProject(_document, Models);
             if (camera != null) view.PreviewCamera(camera);
             view.Measure(new Size(960, 540));
             view.Arrange(new Rect(0, 0, 960, 540));
@@ -157,7 +157,11 @@ namespace AIRoom.Shell.Editor
             png.Frames.Add(BitmapFrame.Create(image));
             string path = Path.Combine(AuthorFolder("captures"), Guid.NewGuid().ToString("N") + ".png");
             using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) png.Save(output);
-            return new { Path = path, Camera = camera?.Id, Renderer = "layout", Width = 960, Height = 540 };
+            return new
+            {
+                Path = path, Camera = camera?.Id, Renderer = "layout", Width = 960, Height = 540,
+                view.MeshInstances, view.ProxyInstances
+            };
         }
 
         private object ExportForAuthor()
