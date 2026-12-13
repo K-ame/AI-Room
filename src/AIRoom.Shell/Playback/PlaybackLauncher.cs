@@ -651,7 +651,7 @@ namespace AIRoom.Shell.Playback
     public static class PlaybackLauncher
     {
         public static PlaybackSession Launch(LibraryItem item, AppPaths paths, AppSettings settings,
-            Action<string> onFailed, Action onReady, Action onExit)
+            Action<string> onFailed, Action onReady, Action onExit, string surface = null)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
             if (paths == null) throw new ArgumentNullException(nameof(paths));
@@ -662,7 +662,7 @@ namespace AIRoom.Shell.Playback
 
             string roomPath = ResolveRoomPath(item, packageDirectory);
             return StartSession(item.Title, packageDirectory, roomPath, SafeName(item.Id), paths,
-                null, settings, item.Id, false, onFailed, onReady, onExit);
+                surface, settings, item.Id, false, onFailed, onReady, onExit);
         }
 
         /// <summary>

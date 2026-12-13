@@ -224,6 +224,16 @@ namespace AIRoom.Shell.Data
             return hash == 0 ? 1 : hash;
         }
 
+        private static readonly Lazy<BitmapImage> StudioArt = new Lazy<BitmapImage>(() =>
+        {
+            var image = new BitmapImage(new Uri("pack://application:,,,/airoom;component/Assets/studio-cover.png"));
+            image.Freeze();
+            return image;
+        });
+
+        public static BitmapImage BuiltIn(PackageManifest manifest) =>
+            manifest?.Id == "studio-01" && manifest.Author?.Name == "AIRoom" ? StudioArt.Value : null;
+
         public static BitmapImage LoadImage(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;

@@ -66,6 +66,10 @@ namespace AIRoom.Shell
         private bool _generatingRoomSettings;
         private bool _gridMode = true;
         private LibraryItem _heroItem;
+        private string _selectedRoomId;
+        private string _selectedProjectPath;
+        private string _playbackSurface;
+        private bool _showCover = true;
         private object _selectedItem;
         private string _settingsTab = "common";
         private Action _dialogPrimaryAction;
@@ -289,15 +293,14 @@ namespace AIRoom.Shell
                 _suppressSelectionSync = false;
             }
 
-            _heroItem = _recentItems.FirstOrDefault();
-            HeroCard.DataContext = _heroItem;
+            _heroItem = _libraryItems.FirstOrDefault(x => x.Id == _selectedRoomId);
         }
 
         private void UpdateHomeChrome()
         {
             bool filtered = HasActiveFilter;
-            HeroCard.Visibility = _heroItem != null && !filtered ? Visibility.Visible : Visibility.Collapsed;
-            RecentSection.Visibility = _recentItems.Count > 0 && !filtered ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCover();
+            RecentSection.Visibility = _recentItems.Count > 1 && !filtered ? Visibility.Visible : Visibility.Collapsed;
             FirstRunCard.Visibility = _libraryItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateDetailsChrome();
         }
@@ -306,7 +309,7 @@ namespace AIRoom.Shell
         {
             bool firstRun = _libraryItems.Count == 0 && _projectItems.Count == 0;
             DetailsPanel.Visibility = firstRun ? Visibility.Collapsed : Visibility.Visible;
-            DetailsColumn.Width = firstRun ? new GridLength(0) : new GridLength(328);
+            DetailsColumn.Width = firstRun ? new GridLength(0) : new GridLength(350);
         }
 
         private void UpdateLibraryVisibility()
@@ -444,16 +447,7 @@ namespace AIRoom.Shell
                 _suppressSelectionSync = false;
             }
 
-            if (_selectedItem is LibraryItem libraryItem)
-            {
-                if (_libraryView.Contains(libraryItem)) SelectLibraryItem(libraryItem, true);
-                else ClearSelection();
-            }
-            else if (_selectedItem is ProjectItem projectItem)
-            {
-                if (_projectView.Contains(projectItem)) SelectProjectItem(projectItem, true);
-                else ClearSelection();
-            }
+            RestoreVisibleSelection();
 
             UpdateLibraryVisibility();
             UpdateHomeChrome();
@@ -613,6 +607,9 @@ namespace AIRoom.Shell
         {
             if (item == null) return;
             _selectedItem = item;
+            _selectedRoomId = item.Id;
+            _heroItem = item;
+            UpdateCover();
             LibraryDetails.DataContext = item;
             ProjectDetails.DataContext = null;
             DetailsEmpty.Visibility = Visibility.Collapsed;
@@ -642,6 +639,7 @@ namespace AIRoom.Shell
         {
             if (item == null) return;
             _selectedItem = item;
+            _selectedProjectPath = item.Path;
             ProjectDetails.DataContext = item;
             LibraryDetails.DataContext = null;
             DetailsEmpty.Visibility = Visibility.Collapsed;
@@ -667,6 +665,8 @@ namespace AIRoom.Shell
         private void ClearSelection()
         {
             _selectedItem = null;
+            _heroItem = null;
+            UpdateCover();
             LibraryDetails.DataContext = null;
             ProjectDetails.DataContext = null;
             LibraryDetails.Visibility = Visibility.Collapsed;
@@ -704,6 +704,7 @@ namespace AIRoom.Shell
             HomeView.Visibility = Visibility.Visible;
             ProjectsView.Visibility = Visibility.Collapsed;
             UpdateLibraryVisibility();
+            RestoreVisibleSelection();
             if (scrollToLibrary)
                 Dispatcher.BeginInvoke(new Action(() => LibrarySection.BringIntoView()), DispatcherPriority.Background);
             else
@@ -720,8 +721,23 @@ namespace AIRoom.Shell
             ProjectsEmpty.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
             StageScroll.ScrollToTop();
 
-            if (_projectItems.Count > 0 && !(_selectedItem is ProjectItem))
-                SelectProjectItem(_projectItems[0], true);
+            RestoreVisibleSelection();
+        }
+
+        private void RestoreVisibleSelection()
+        {
+            if (NavProjects.IsChecked != true)
+            {
+                var rooms = _libraryView.Cast<LibraryItem>();
+                var room = rooms.FirstOrDefault(x => x.Id == _selectedRoomId) ?? rooms.FirstOrDefault();
+                if (room != null) SelectLibraryItem(room, true);
+                else ClearSelection();
+                return;
+            }
+            var visible = _projectView.Cast<ProjectItem>();
+            var project = visible.FirstOrDefault(p => p.Path == _selectedProjectPath) ?? visible.FirstOrDefault();
+            if (project != null) SelectProjectItem(project, true);
+            else ClearSelection();
         }
 
         // =====================================================================
@@ -774,7 +790,7 @@ namespace AIRoom.Shell
                         ApplyPlayerSettings();
                         Activate();
                         ShowToast(T("toast.returned"));
-                    });
+                    }, _playbackSurface);
                 _playback = session;
                 ShowToast(T("toast.launchingPlayer"));
             }
@@ -946,11 +962,6 @@ namespace AIRoom.Shell
             Play(_heroItem);
         }
 
-        private void HeroEdit_Click(object sender, RoutedEventArgs e)
-        {
-            Edit(_heroItem);
-        }
-
         private void CardPlay_Click(object sender, RoutedEventArgs e)
         {
             var item = (sender as FrameworkElement)?.DataContext as LibraryItem;
@@ -1091,12 +1102,13 @@ namespace AIRoom.Shell
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                ProjectItem created = _projects.CreateProject(name);
+                ProjectItem created = _projects.CreateProject(name, NewEmpty.IsChecked == true);
                 ReloadProjects(false);
                 NavProjects.IsChecked = true;
                 ShowProjects();
                 SelectProjectItem(created, true);
-                ShowToast(TF("toast.projectCreated", ("title", created.Title)));
+                Mouse.OverrideCursor = null;
+                OpenProject(created);
             }
             catch (Exception ex)
             {
@@ -1477,14 +1489,57 @@ namespace AIRoom.Shell
             ClampSettingsPanel();
         }
 
-        private void TopBar_SizeChanged(object sender, SizeChangedEventArgs e)
+        private void Stage_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (TopBar == null || TopSearchBox == null) return;
-            // Keep the window buttons reachable at large ui_scale: the search box gives up width
-            // before the actions column runs past the right edge.
-            double available = TopBar.ColumnDefinitions[0].ActualWidth
-                - TopSearchBox.Margin.Left - TopSearchBox.Margin.Right;
-            TopSearchBox.Width = Math.Max(0, Math.Min(420, available));
+            if (HeroCard == null || StageScroll == null) return;
+            double available = Math.Max(220, Math.Min(StageScroll.ActualHeight * .58, StageScroll.ActualHeight - 319));
+            HeroCard.Height = Math.Max(215, Math.Min(e.NewSize.Width * .475, available));
+        }
+
+        private void UpdateCover()
+        {
+            HeroCard.DataContext = _heroItem;
+            HeroCard.Visibility = _showCover && _heroItem != null && !HasActiveFilter
+                ? Visibility.Visible : Visibility.Collapsed;
+            CoverToggle.IsEnabled = _heroItem != null && !HasActiveFilter;
+        }
+
+        private void CoverToggle_Click(object sender, RoutedEventArgs e)
+        {
+            _showCover = !_showCover;
+            Loc.SetToolTip(CoverToggle, _showCover ? "library.compact" : "library.expand");
+            UpdateCover();
+        }
+
+        private void PlaybackMode_Checked(object sender, RoutedEventArgs e)
+        {
+            _playbackSurface = (sender as FrameworkElement)?.Tag as string;
+            if (LaunchText == null) return;
+            Loc.SetKey(LaunchText, _playbackSurface switch
+            {
+                "wallpaper" => "library.applyWallpaper",
+                "window" => "library.startWindow",
+                "pet" => "library.startPet",
+                _ => "library.play"
+            });
+        }
+
+        private void OpenProjectFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var picker = new OpenFolderDialog { Title = T("library.openProjectHint") };
+            if (picker.ShowDialog(this) != true) return;
+            try
+            {
+                var project = _projects.Register(picker.FolderName);
+                ReloadProjects(false);
+                SelectProjectItem(project, true);
+                OpenProject(project);
+            }
+            catch (Exception ex)
+            {
+                ShellLog.Error("Could not open project", ex);
+                ShowMessage(T("dialog.openEditorFailed"), ex.Message);
+            }
         }
 
         private void SettingsOverlay_SizeChanged(object sender, SizeChangedEventArgs e)

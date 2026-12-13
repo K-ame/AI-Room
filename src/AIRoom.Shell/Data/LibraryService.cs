@@ -212,6 +212,7 @@ namespace AIRoom.Shell.Data
             item.Glyph = ModelFormatting.Glyph(item.Title);
             item.CoverBrush = CoverFactory.ForId(item.Id);
             string preview = Path.Combine(directory, "preview.png");
+            item.CoverImage = CoverFactory.BuiltIn(manifest);
             if (File.Exists(preview))
             {
                 item.PreviewPath = preview;

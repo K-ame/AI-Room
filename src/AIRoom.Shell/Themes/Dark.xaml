@@ -1,34 +1,33 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!-- Graphite: cool neutral surfaces with one confident blue accent.
-       This is a tool, not a storefront: hairlines, compact type, no gold. -->
-  <SolidColorBrush x:Key="BgBrush" Color="#0E0F11" />
-  <SolidColorBrush x:Key="BgDeepBrush" Color="#08090A" />
-  <SolidColorBrush x:Key="SidebarBrush" Color="#0B0C0E" />
-  <SolidColorBrush x:Key="PanelBrush" Color="#151619" />
-  <SolidColorBrush x:Key="Panel2Brush" Color="#1B1D21" />
-  <SolidColorBrush x:Key="Panel3Brush" Color="#23252A" />
-  <SolidColorBrush x:Key="BorderBrush" Color="#26282D" />
-  <SolidColorBrush x:Key="BorderStrongBrush" Color="#383B42" />
+  <!-- Ink surfaces, cyan for selection and active playback. -->
+  <SolidColorBrush x:Key="BgBrush" Color="#0D131D" />
+  <SolidColorBrush x:Key="BgDeepBrush" Color="#090E15" />
+  <SolidColorBrush x:Key="SidebarBrush" Color="#0F1520" />
+  <SolidColorBrush x:Key="PanelBrush" Color="#141D29" />
+  <SolidColorBrush x:Key="Panel2Brush" Color="#1C2736" />
+  <SolidColorBrush x:Key="Panel3Brush" Color="#243446" />
+  <SolidColorBrush x:Key="BorderBrush" Color="#273544" />
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#3A4D61" />
 
-  <SolidColorBrush x:Key="TextBrush" Color="#D9DCE1" />
-  <SolidColorBrush x:Key="TextStrongBrush" Color="#F2F4F7" />
-  <SolidColorBrush x:Key="MutedBrush" Color="#8E939B" />
-  <SolidColorBrush x:Key="FaintBrush" Color="#5D626A" />
+  <SolidColorBrush x:Key="TextBrush" Color="#DBE5F0" />
+  <SolidColorBrush x:Key="TextStrongBrush" Color="#F4F8FC" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#A2B4C6" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#8194A9" />
 
-  <SolidColorBrush x:Key="AccentBrush" Color="#3B6FE8" />
-  <SolidColorBrush x:Key="AccentStrongBrush" Color="#5285F5" />
-  <SolidColorBrush x:Key="AccentPressedBrush" Color="#2C56BE" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="#243B6FE8" />
-  <SolidColorBrush x:Key="AccentLineBrush" Color="#553B6FE8" />
-  <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBAFF" />
-  <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#52D6CB" />
+  <SolidColorBrush x:Key="AccentStrongBrush" Color="#75E6D9" />
+  <SolidColorBrush x:Key="AccentPressedBrush" Color="#2FB6AF" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#1B4AE0D0" />
+  <SolidColorBrush x:Key="AccentLineBrush" Color="#9952D6CB" />
+  <SolidColorBrush x:Key="AccentTextBrush" Color="#79EBDE" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="#061F26" />
 
-  <SolidColorBrush x:Key="HoverBrush" Color="#1E2024" />
-  <SolidColorBrush x:Key="PressedBrush" Color="#26282D" />
-  <SolidColorBrush x:Key="SwitchOffBrush" Color="#3A3D44" />
-  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#43474F" />
+  <SolidColorBrush x:Key="HoverBrush" Color="#213243" />
+  <SolidColorBrush x:Key="PressedBrush" Color="#2E4356" />
+  <SolidColorBrush x:Key="SwitchOffBrush" Color="#3C5062" />
+  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#465D71" />
   <SolidColorBrush x:Key="OverlayBrush" Color="#B8000000" />
 
   <SolidColorBrush x:Key="SuccessBrush" Color="#57B98A" />
@@ -36,20 +35,20 @@
   <SolidColorBrush x:Key="DangerBrush" Color="#E06A66" />
 
   <!-- Editor surfaces: flatter and tighter than the library shell. -->
-  <SolidColorBrush x:Key="EditorChromeBrush" Color="#101114" />
-  <SolidColorBrush x:Key="EditorPanelBrush" Color="#16181B" />
-  <SolidColorBrush x:Key="EditorPanelRaisedBrush" Color="#1D1F23" />
-  <SolidColorBrush x:Key="EditorFieldBrush" Color="#0B0C0E" />
-  <SolidColorBrush x:Key="EditorBorderBrush" Color="#282A2F" />
-  <SolidColorBrush x:Key="EditorBorderSoftBrush" Color="#1F2125" />
-  <SolidColorBrush x:Key="EditorHoverBrush" Color="#232529" />
-  <SolidColorBrush x:Key="EditorSelectionBrush" Color="#223A63" />
-  <SolidColorBrush x:Key="EditorSelectionSoftBrush" Color="#33233A63" />
+  <SolidColorBrush x:Key="EditorChromeBrush" Color="#0D141E" />
+  <SolidColorBrush x:Key="EditorPanelBrush" Color="#141C28" />
+  <SolidColorBrush x:Key="EditorPanelRaisedBrush" Color="#1A2532" />
+  <SolidColorBrush x:Key="EditorFieldBrush" Color="#0C141F" />
+  <SolidColorBrush x:Key="EditorBorderBrush" Color="#2A3848" />
+  <SolidColorBrush x:Key="EditorBorderSoftBrush" Color="#202D3A" />
+  <SolidColorBrush x:Key="EditorHoverBrush" Color="#213343" />
+  <SolidColorBrush x:Key="EditorSelectionBrush" Color="#19474E" />
+  <SolidColorBrush x:Key="EditorSelectionSoftBrush" Color="#3349D0BC" />
   <SolidColorBrush x:Key="AxisXBrush" Color="#E06C75" />
   <SolidColorBrush x:Key="AxisYBrush" Color="#98C379" />
   <SolidColorBrush x:Key="AxisZBrush" Color="#61AFEF" />
   <SolidColorBrush x:Key="ConsoleInfoBrush" Color="#A6ABB5" />
-  <SolidColorBrush x:Key="ViewportTopBrush" Color="#24262B" />
-  <SolidColorBrush x:Key="ViewportBottomBrush" Color="#111214" />
+  <SolidColorBrush x:Key="ViewportTopBrush" Color="#263344" />
+  <SolidColorBrush x:Key="ViewportBottomBrush" Color="#101824" />
 
 </ResourceDictionary>

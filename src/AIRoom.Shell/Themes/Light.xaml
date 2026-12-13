@@ -1,7 +1,7 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <!-- Cloud: the same tool in daylight. Neutral whites and a single blue accent. -->
+  <!-- Cloud: the same tool in daylight. Neutral whites and a cyan accent. -->
   <SolidColorBrush x:Key="BgBrush" Color="#F6F7F9" />
   <SolidColorBrush x:Key="BgDeepBrush" Color="#ECEEF1" />
   <SolidColorBrush x:Key="SidebarBrush" Color="#F1F3F5" />
@@ -14,14 +14,14 @@
   <SolidColorBrush x:Key="TextBrush" Color="#2A2E34" />
   <SolidColorBrush x:Key="TextStrongBrush" Color="#15181C" />
   <SolidColorBrush x:Key="MutedBrush" Color="#626A74" />
-  <SolidColorBrush x:Key="FaintBrush" Color="#8B939D" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#616F81" />
 
-  <SolidColorBrush x:Key="AccentBrush" Color="#2F6FED" />
-  <SolidColorBrush x:Key="AccentStrongBrush" Color="#1F5BD8" />
-  <SolidColorBrush x:Key="AccentPressedBrush" Color="#1A4CC2" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="#142F6FED" />
-  <SolidColorBrush x:Key="AccentLineBrush" Color="#3D2F6FED" />
-  <SolidColorBrush x:Key="AccentTextBrush" Color="#1F5BD8" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#087D79" />
+  <SolidColorBrush x:Key="AccentStrongBrush" Color="#02625F" />
+  <SolidColorBrush x:Key="AccentPressedBrush" Color="#064B4B" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#14008078" />
+  <SolidColorBrush x:Key="AccentLineBrush" Color="#77008078" />
+  <SolidColorBrush x:Key="AccentTextBrush" Color="#006D66" />
   <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
 
   <SolidColorBrush x:Key="HoverBrush" Color="#EAEDF1" />
@@ -41,8 +41,8 @@
   <SolidColorBrush x:Key="EditorBorderBrush" Color="#D5DAE0" />
   <SolidColorBrush x:Key="EditorBorderSoftBrush" Color="#E6EAEE" />
   <SolidColorBrush x:Key="EditorHoverBrush" Color="#EFF2F5" />
-  <SolidColorBrush x:Key="EditorSelectionBrush" Color="#DCE6FB" />
-  <SolidColorBrush x:Key="EditorSelectionSoftBrush" Color="#332F6FED" />
+  <SolidColorBrush x:Key="EditorSelectionBrush" Color="#CCEDE9" />
+  <SolidColorBrush x:Key="EditorSelectionSoftBrush" Color="#442EB7AC" />
   <SolidColorBrush x:Key="AxisXBrush" Color="#C64F58" />
   <SolidColorBrush x:Key="AxisYBrush" Color="#3E8A55" />
   <SolidColorBrush x:Key="AxisZBrush" Color="#2F6FD0" />

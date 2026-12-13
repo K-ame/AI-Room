@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\airoom.ico" />
+    <Resource Include="Assets\studio-cover.png" />
     <!--
       LogicalName is explicit: the culture part of Strings.<lang>.json otherwise makes the SDK
       treat these as satellite resources (culture "en"/"zh-CN"/"ja") and drop them from the main assembly.

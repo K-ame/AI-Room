@@ -86,16 +86,29 @@ namespace AIRoom.Shell.Data
                 .ToList();
         }
 
-        public ProjectItem CreateProject(string name)
+        public ProjectItem Register(string directory)
         {
-            if (!Directory.Exists(_paths.SeedRoot))
+            var project = ReadProject(Path.GetFullPath(directory));
+            if (project.Room == null || project.Manifest == null || !string.IsNullOrEmpty(project.Problem))
+                throw new InvalidDataException(LocalizationManager.Instance.Get("library.invalidProject"));
+            AddPath(directory);
+            SaveIndex();
+            return project;
+        }
+
+        public ProjectItem CreateProject(string name, bool blank = false)
+        {
+            if (!blank && !Directory.Exists(_paths.SeedRoot))
                 throw new DirectoryNotFoundException(LocalizationManager.Instance.Get("data.seedProjectMissing"));
 
             string title = string.IsNullOrWhiteSpace(name)
                 ? LocalizationManager.Instance.Get("data.untitledProject")
                 : name.Trim();
             string directory = UniqueDirectory(SafeName(title));
-            LibraryService.CopyDirectory(_paths.SeedRoot, directory);
+            if (blank)
+                Workbench.ProjectFactory.Create(directory, "room-" + Guid.NewGuid().ToString("N")[..12], title);
+            else
+                LibraryService.CopyDirectory(_paths.SeedRoot, directory);
             AddPath(directory);
             SaveIndex();
             _usage.MarkEdited(directory);
@@ -150,7 +163,11 @@ namespace AIRoom.Shell.Data
                     manifest = ShellJson.Read<PackageManifest>(manifestPath);
                     if (manifest != null && manifest.Entry != null && !string.IsNullOrEmpty(manifest.Entry.Room))
                     {
-                        string entryPath = Path.Combine(directory, manifest.Entry.Room.Replace('/', Path.DirectorySeparatorChar));
+                        string entryPath = Path.GetFullPath(Path.Combine(directory, manifest.Entry.Room.Replace('/', Path.DirectorySeparatorChar)));
+                        string within = Path.GetRelativePath(directory, entryPath);
+                        if (Path.IsPathRooted(within) || within == ".." ||
+                            within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                            throw new InvalidDataException("entry.room must be inside the project.");
                         if (File.Exists(entryPath)) roomPath = entryPath;
                     }
                 }
@@ -209,6 +226,7 @@ namespace AIRoom.Shell.Data
             }
 
             string preview = Path.Combine(directory, "preview.png");
+            item.CoverImage = CoverFactory.BuiltIn(manifest);
             if (File.Exists(preview))
             {
                 item.PreviewPath = preview;
