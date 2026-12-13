@@ -18,6 +18,7 @@
     <ProjectReference Include="..\AIRoom.Editing\AIRoom.Editing.csproj" />
     <ProjectReference Include="..\AIRoom.Packaging\AIRoom.Packaging.csproj" />
     <ProjectReference Include="..\AIRoom.Settings\AIRoom.Settings.csproj" />
+    <ProjectReference Include="..\AIRoom.Workbench\AIRoom.Workbench.csproj" />
   </ItemGroup>
 
 </Project>

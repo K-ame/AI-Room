@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\AIRoom.Agent\AIRoom.Agent.csproj" />
     <ProjectReference Include="..\..\src\AIRoom.Presentation\AIRoom.Presentation.csproj" />
     <ProjectReference Include="..\..\src\AIRoom.Settings\AIRoom.Settings.csproj" />
+    <ProjectReference Include="..\..\src\AIRoom.Workbench\AIRoom.Workbench.csproj" />
   </ItemGroup>
 
 </Project>

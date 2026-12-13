@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using AIRoom.Editing.Authoring;
+using AIRoom.Workbench;
 
 namespace AIRoom.Edit
 {
@@ -22,6 +23,7 @@ namespace AIRoom.Edit
             "airoom-edit " + AuthoringPlan.SchemaId + "\n" +
             "\n" +
             "Usage:\n" +
+            "  airoom-edit create --project <new-dir> --id <package-id> --title <title> [--author <name>]\n" +
             "  airoom-edit ops\n" +
             "  airoom-edit apply --project <dir> --plan <file> [--dry-run] [--allow-invalid]\n" +
             "  airoom-edit export --project <dir> --out <file>\n" +
@@ -58,7 +60,7 @@ namespace AIRoom.Edit
 
         private static int Run(string[] args)
         {
-            if (args.Length == 0) return Usage("a command is required: ops | apply | export | install | play");
+            if (args.Length == 0) return Usage("a command is required: create | ops | apply | export | install | play");
             string command = args[0];
             if (IsHelp(command))
             {
@@ -66,12 +68,39 @@ namespace AIRoom.Edit
                 return ExitOk;
             }
 
+            if (command == "create") return Create(args);
             if (string.Equals(command, "ops", StringComparison.Ordinal)) return Ops(args);
             if (string.Equals(command, "apply", StringComparison.Ordinal)) return Apply(args);
             if (string.Equals(command, "export", StringComparison.Ordinal)) return Export(args);
             if (string.Equals(command, "install", StringComparison.Ordinal)) return Install(args);
             if (string.Equals(command, "play", StringComparison.Ordinal)) return Play(args);
             return Usage("unknown command: " + command);
+        }
+
+        private static int Create(string[] args)
+        {
+            var values = new Dictionary<string, string>();
+            for (int i = 1; i < args.Length; i++)
+            {
+                string key = args[i];
+                if (IsHelp(key)) { WriteHelp(); return ExitOk; }
+                if (key != "--project" && key != "--id" && key != "--title" && key != "--author")
+                    return Usage("unknown option: " + key);
+                if (!TakeValue(args, ref i, out var value) || !values.TryAdd(key, value))
+                    return Usage("expected one value for " + key);
+            }
+            if (!values.TryGetValue("--project", out var directory) || !values.TryGetValue("--id", out var id) ||
+                !values.TryGetValue("--title", out var title))
+                return Usage("create requires --project, --id and --title");
+            try
+            {
+                var path = ProjectFactory.Create(directory, id, title, values.GetValueOrDefault("--author"));
+                WriteResult(new { Ok = true, Project = path, Id = id, Title = title });
+                return ExitOk;
+            }
+            catch (ArgumentException ex) { return Rejected("invalid_project", ex.Message); }
+            catch (IOException ex) { return Rejected("create_failed", ex.Message); }
+            catch (UnauthorizedAccessException ex) { return Rejected("create_failed", ex.Message); }
         }
 
         private static int Ops(string[] args)
