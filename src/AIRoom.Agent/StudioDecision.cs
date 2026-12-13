@@ -13,7 +13,7 @@ namespace AIRoom.Agent
         {
             var visible = new JsonObject();
             foreach (var name in new[] { "at", "goal", "action", "last_action", "gaze", "holder",
-                "fill", "drink_status", "recent" })
+                "fill", "drink_status", "targets", "recent" })
                 if (facts[name] != null) visible[name] = facts[name].DeepClone();
             var choices = new JsonArray();
             foreach (var option in Options(facts))

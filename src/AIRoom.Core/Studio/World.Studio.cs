@@ -14,7 +14,8 @@ namespace AIRoom.Core
             public string GoalId;
             public StudioAction Action;
             public StudioAction LastAction;
-            public StudioReach Reach;
+            public StudioBindings Bindings;
+            public string GoalTarget;
             public string Holder = "desk";
             public bool Paused => Action?.Verb == "drink";
             public long NextId = 1;
@@ -29,24 +30,10 @@ namespace AIRoom.Core
             if (string.IsNullOrWhiteSpace(sessionId) || !IsValidPlanId(sessionId))
                 throw new ArgumentException("Invalid studio session id.", nameof(sessionId));
             var world = new World(room, config, clock);
-            var work = FindAffordance(world.FindObject("desk_pc"), "use");
-            var sit = FindAffordance(world.FindObject("desk_chair"), "sit");
-            var cup = world.FindObject("cup_01");
-            var drink = FindAffordance(cup, "drink");
-            if (world._self.AnchorKey != "desk_chair/seat" || world._self.Posture != "sitting" ||
-                work == null || work.Anchor != "desk_chair/seat" || work.Sets?.Count > 0 ||
-                sit == null || sit.Anchor != "seat" || drink == null || drink.Anchor != work.Anchor ||
-                drink.Sets == null || drink.Sets.Count != 1 ||
-                !drink.Sets.TryGetValue("fill", out var fill) || fill != "empty" ||
-                !world.TryFindAnchor(work.Anchor, out _, out var seat) ||
-                world.FindObject("window_01") == null)
-                throw new ArgumentException("Studio requires the studio_01 desk, seat, cup and window.", nameof(room));
-            foreach (var issue in SceneValidator.Validate(scene, room))
-                if (issue.Severity == SceneIssueSeverity.Error) throw new ArgumentException(issue.Message, nameof(scene));
             world._studio = new StudioTrack
             {
                 SessionId = sessionId,
-                Reach = new StudioReach(scene, cup.Node, seat.Pos, rig ?? new StudioRig())
+                Bindings = world.BindStudio(scene, rig ?? new StudioRig())
             };
             return world;
         }
@@ -80,7 +67,8 @@ namespace AIRoom.Core
             {
                 SessionId = s.SessionId, Revision = _revision, NextRequestId = s.NextId, At = _cursor,
                 Gaze = _self.Gaze, Action = s.Action?.Copy(), LastAction = s.LastAction?.Copy(),
-                Holder = s.Holder, Fill = StudioFill(), DrinkStatus = DrinkStatus(),
+                Holder = s.Holder, Fill = StudioFill(s.Bindings.OnlyCup), DrinkStatus = DrinkStatus(s.Bindings.OnlyCup),
+                Targets = DescribeTargets(),
                 Recent = _log.Recent(_config.RecentLogCount, _cursor)
             };
             if (_current != null)
@@ -88,7 +76,7 @@ namespace AIRoom.Core
                 long duration = (long)(_current.Segment.Seconds * 1000);
                 result.Goal = new StudioGoal
                 {
-                    Id = s.GoalId, Verb = StudioGoalVerb(),
+                    Id = s.GoalId, Verb = StudioGoalVerb(), Target = s.GoalTarget,
                     DurationMs = duration, Paused = s.Paused,
                     ProgressMs = (duration * TimeSpan.TicksPerMillisecond - (_current.End - _cursor).Ticks)
                         / TimeSpan.TicksPerMillisecond
@@ -100,20 +88,24 @@ namespace AIRoom.Core
 
         private List<StudioChoice> StudioOptions()
         {
+            var bindings = _studio.Bindings;
             var options = new List<StudioChoice>();
             if (_current == null)
             {
-                options.Add(new StudioChoice { Kind = "start", Verb = "work", Target = "desk_pc" });
-                options.Add(new StudioChoice { Kind = "start", Verb = "rest", Target = "desk_chair" });
+                foreach (var id in bindings.Work.Keys)
+                    options.Add(new StudioChoice { Kind = "start", Verb = "work", Target = id });
+                options.Add(new StudioChoice { Kind = "start", Verb = "rest", Target = bindings.Seat });
             }
             else
             {
                 options.Add(new StudioChoice { Kind = "continue" });
                 if (_studio.Action == null)
                 {
-                    options.Add(new StudioChoice { Kind = "act", Verb = "look", Target = "window_01" });
-                    if (DrinkStatus() == "available")
-                        options.Add(new StudioChoice { Kind = "act", Verb = "drink", Target = "cup_01" });
+                    foreach (var id in bindings.Attention)
+                        options.Add(new StudioChoice { Kind = "act", Verb = "look", Target = id });
+                    foreach (var id in bindings.Drinks.Keys)
+                        if (DrinkStatus(id) == "available")
+                            options.Add(new StudioChoice { Kind = "act", Verb = "drink", Target = id });
                     options.Add(new StudioChoice { Kind = "abandon" });
                 }
                 else if (_studio.Action.Phase != "recover")
@@ -163,8 +155,9 @@ namespace AIRoom.Core
             if (!StudioOptions().Exists(option => option.Matches(choice)))
             {
                 if (choice.Kind == "act" && s.Action != null) return RejectChoice("busy");
-                if (choice.Kind == "act" && choice.Verb == "drink" && choice.Target == "cup_01" &&
-                    choice.ActionId == null) return RejectChoice(DrinkStatus());
+                if (choice.Kind == "act" && choice.Verb == "drink" && choice.Target != null &&
+                    s.Bindings.Drinks.ContainsKey(choice.Target) && choice.ActionId == null)
+                    return RejectChoice(DrinkStatus(choice.Target));
                 return RejectChoice("invalid_choice");
             }
 
@@ -172,7 +165,7 @@ namespace AIRoom.Core
             switch (choice.Kind)
             {
                 case "start":
-                    StartGoal(choice.Verb, "g" + number, notes);
+                    StartGoal(choice.Verb, choice.Target, "g" + number, notes);
                     break;
                 case "act":
                     StartOverlay(choice, "a" + number, notes);
@@ -196,16 +189,17 @@ namespace AIRoom.Core
             return accepted;
         }
 
-        private void StartGoal(string verb, string id, List<Action> notes)
+        private void StartGoal(string verb, string target, string id, List<Action> notes)
         {
             var step = verb == "work"
-                ? new PlanStep { Type = StepTypes.Use, Object = "desk_pc", Verb = "use", DurationMin = 1 }
-                : new PlanStep { Type = StepTypes.Idle, At = "desk_chair", Posture = "sit", DurationMin = 0.5 };
+                ? new PlanStep { Type = StepTypes.Use, Object = target, Verb = _studio.Bindings.Work[target], DurationMin = 1 }
+                : new PlanStep { Type = StepTypes.Idle, At = target, Posture = "sit", DurationMin = 0.5 };
             var segments = BuildSegments(step, PoseFromSelf(), _cursor, true);
             if (segments.Count != 1 || segments[0].Kind == SegKinds.Travel)
                 throw new InvalidOperationException("Studio requires a stationary desk goal.");
             var segment = segments[0];
-            segment.Gaze = verb == "work" ? "desk_pc" : null;
+            segment.Gaze = verb == "work" ? target : null;
+            _studio.GoalTarget = target;
             _studio.GoalId = id;
             _current = new ActiveSegment { Segment = segment, Start = _cursor, End = _cursor.AddSeconds(segment.Seconds) };
             ApplySegmentStart(_current, notes);
@@ -218,6 +212,7 @@ namespace AIRoom.Core
             if (interrupted) goal.End = _cursor;
             _current = null;
             _studio.GoalId = null;
+            _studio.GoalTarget = null;
             FinishSegment(goal, interrupted, notes);
         }
 

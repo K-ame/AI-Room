@@ -5,16 +5,17 @@ namespace AIRoom.Core
 {
     public sealed partial class World
     {
-        private string StudioFill() =>
-            _objectStates.TryGetValue("cup_01", out var state) && state.TryGetValue("fill", out var fill)
+        private string StudioFill(string id) =>
+            id != null && _objectStates.TryGetValue(id, out var state) && state.TryGetValue("fill", out var fill)
                 ? fill : null;
 
-        private string DrinkStatus()
+        private string DrinkStatus(string id)
         {
+            if (id == null) return _studio.Bindings.Drinks.Count == 0 ? "unbound" : "multiple";
             if (_studio.Action != null || _studio.Holder != "desk") return "busy";
-            if (StudioFill() == "empty") return "empty";
-            if (StudioFill() != "half") return "unsupported_fill";
-            if (!_studio.Reach.Reachable) return "unreachable";
+            if (StudioFill(id) == "empty") return "empty";
+            if (StudioFill(id) != "half") return "unsupported_fill";
+            if (!_studio.Bindings.Drinks[id].Reachable) return "unreachable";
             return _current == null ? "no_goal" : "available";
         }
 
@@ -43,7 +44,7 @@ namespace AIRoom.Core
                     EndOverlay(action.Outcome, notes);
                     return;
                 case "reach":
-                    if (_studio.Holder != "desk" || StudioFill() != "half" || !_studio.Reach.HasGrip())
+                    if (_studio.Holder != "desk" || StudioFill(action.Target) != "half" || !_studio.Bindings.Drinks[action.Target].HasGrip())
                     {
                         EndOverlay("miss_grip", notes);
                         return;
@@ -53,16 +54,16 @@ namespace AIRoom.Core
                     action.NextAt = action.StartedAt.AddMilliseconds(1800);
                     break;
                 case "lift":
-                    if (_studio.Holder != "hand" || StudioFill() != "half" || !_studio.Reach.AtMouth())
+                    if (_studio.Holder != "hand" || StudioFill(action.Target) != "half" || !_studio.Bindings.Drinks[action.Target].AtMouth())
                     {
                         CancelOverlay("miss_lip", notes);
                         return;
                     }
                     // The only write to the cup in this session. No legacy 'use' is queued.
                     action.EffectId = action.Id + "/sip";
-                    _objectStates["cup_01"]["fill"] = "empty";
+                    _objectStates[action.Target]["fill"] = "empty";
                     _log.Add(_cursor, "auto", _text.DrankWater);
-                    NotifyObjectStateChanged(notes, "cup_01", "fill", "empty");
+                    NotifyObjectStateChanged(notes, action.Target, "fill", "empty");
                     action.Phase = "sip";
                     action.NextAt = action.StartedAt.AddMilliseconds(3200);
                     break;

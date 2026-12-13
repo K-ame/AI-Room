@@ -47,10 +47,20 @@ namespace AIRoom.Core
         public string ActionId { get; set; }
     }
 
+    public sealed class StudioTarget
+    {
+        public string Id { get; set; }
+        public string Label { get; set; }
+        public string Verb { get; set; }
+        public string Status { get; set; }
+        public string Fill { get; set; }
+    }
+
     public sealed class StudioGoal
     {
         public string Id { get; set; }
         public string Verb { get; set; }
+        public string Target { get; set; }
         public long ProgressMs { get; set; }
         public long DurationMs { get; set; }
         public bool Paused { get; set; }
@@ -89,6 +99,7 @@ namespace AIRoom.Core
         public string Holder { get; set; }
         public string Fill { get; set; }
         public string DrinkStatus { get; set; }
+        public List<StudioTarget> Targets { get; set; }
         public List<string> Recent { get; set; }
         public List<StudioChoice> Options { get; set; } = new List<StudioChoice>();
     }

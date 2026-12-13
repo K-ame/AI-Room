@@ -78,6 +78,76 @@ namespace AIRoom.Tests
             }
         }
 
+        [Spec("STUDIO-12", "renaming every studio binding preserves work, gaze, drinking and recovery")]
+        public void AuthorBindings()
+        {
+            T Rename<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, AirJson.Compact)
+                .Replace("desk_chair", "stool").Replace("desk_pc", "terminal").Replace("window_01", "sky")
+                .Replace("cup_01", "tea").Replace("seat", "perch"), AirJson.Compact);
+            var room = Rename(Room());
+            var scene = Rename(Scene());
+            room.Objects.Single(o => o.Id == "terminal").Affordances.Single().Verb = "work";
+            var d = new Desk(room, scene);
+            var goal = d.Apply("start", "work", "terminal");
+            d.Apply("act", "look", "sky");
+            Assert.Equal("sky", d.At(1500).Gaze);
+            Assert.Equal("terminal", d.At(3000).Gaze);
+            d.Apply("act", "drink", "tea");
+            Assert.Equal("empty", d.At(4800).Fill);
+            var restored = World.RestoreStudio(room, scene, d.World.ExportStudioCheckpoint(), d.Clock);
+            var o = restored.ObserveStudio();
+            Assert.Equal("empty", o.Fill);
+            Assert.Equal("terminal", o.Gaze);
+            Assert.Equal(goal.GoalId, o.Goal.Id);
+            Assert.Equal("work", restored.ExportSnapshot().Current.Segment.Verb);
+            Assert.Equal("tea", o.LastAction.Target);
+            d.At(7000);
+            d.Apply("abandon");
+            d.Apply("start", "rest", "stool");
+        }
+
+        [Spec("STUDIO-13", "a seat alone supports rest and unbound objects cannot be used by guessing an id")]
+        public void PartialRoom()
+        {
+            var room = Room();
+            foreach (var item in room.Objects.Where(o => o.Id != "desk_chair")) item.Affordances.Clear();
+            var d = new Desk(room);
+            Assert.False(d.At(0).Options.Any(x => x.Verb == "work"));
+            d.Apply("start", "rest", "desk_chair");
+            Assert.False(d.At(0).Options.Any(x => x.Kind == "act"));
+            Assert.False(d.World.DecideStudio(d.Request("act", "drink", "cup_01")).Accepted);
+            Assert.Null(d.At(0).Fill);
+            Assert.Equal(30000L, d.At(10).Goal.DurationMs);
+        }
+
+        [Spec("STUDIO-14", "effects and checkpoint recovery address the chosen prop and activity in a multi-object room")]
+        public void MultipleTargets()
+        {
+            var room = Room();
+            var scene = Scene();
+            var second = Room().Objects.Single(o => o.Id == "cup_01");
+            second.Id = second.Node = "mug";
+            room.Objects.Add(second);
+            var prop = Scene().Instances.Single(o => o.Id == "cup_01");
+            prop.Id = "mug";
+            prop.Pos[0] += .04f;
+            scene.Instances.Add(prop);
+            var tablet = Room().Objects.Single(o => o.Id == "desk_pc");
+            tablet.Id = "tablet";
+            tablet.Node = "mouse_01";
+            room.Objects.Add(tablet);
+            var d = new Desk(room, scene);
+            d.Apply("start", "work", "tablet");
+            Assert.Equal(2, d.At(0).Options.Count(x => x.Verb == "drink"));
+            d.Apply("act", "drink", "mug");
+            d.At(4000);
+            var restored = World.RestoreStudio(room, scene, d.World.ExportStudioCheckpoint(), d.Clock);
+            var o = restored.ObserveStudio();
+            Assert.Equal("tablet", o.Gaze);
+            Assert.Equal("cup_01", o.Options.Single(x => x.Verb == "drink").Target);
+            Assert.Equal("mug", o.LastAction.Target);
+        }
+
         [Spec("STUDIO-01", "a brief look borrows gaze while the primary World segment and its clock keep running")]
         public void LookOverWork()
         {

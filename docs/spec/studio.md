@@ -1,6 +1,12 @@
 # Studio behavior experiment (v1)
 
-Decision: isolate an opt-in, headless desk scenario. Keep the v1 room, package, plan and snapshot formats intact. A studio session owns one World, one actor at desk_chair/seat and a fixed scene. No renderer, external model, extra service or third-party package is required. World time comes only from IClock. Use the composition under samples/projects/studio_01, not the legacy room-only fixture.
+Decision: isolate an opt-in, headless desk scenario. Keep the v1 room, package, plan and snapshot formats intact. A studio session owns one World, one seated actor at the project start anchor and a fixed scene. No renderer, external model, extra service or third-party package is required. World time comes only from IClock. Use the composition under samples/projects/studio_01, not the legacy room-only fixture.
+
+## Project bindings
+
+The room author controls the available activities. Only the start seat with a matching sit affordance is required. A work or use affordance at that seat without an effect enables work. Each look_out or look affordance enables a gaze target. Drinking needs a seated drink affordance, a visible scene binding, a fill state and exactly one declared effect setting fill to empty. An absent role removes only that option. Resolve every candidate by object id, independent of declaration order or the names in the example below. A drink never updates a sibling object.
+
+The observation lists targets, labels and per-prop availability. The legacy fill and drink_status fields describe a single cup. With several cups, read the individual targets. A checkpoint retains the exact goal target and all cup states. A single-cup v1 checkpoint can resume when there is only one matching target.
 
 ## Goal and attention
 

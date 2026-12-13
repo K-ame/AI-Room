@@ -14,10 +14,12 @@ namespace AIRoom.Core
         public long Revision { get; set; }
         public long NextRequestId { get; set; }
         public string GoalId { get; set; }
+        public string GoalTarget { get; set; }
         public string GoalVerb { get; set; }
         public long RemainingTicks { get; set; }
         public StudioAction Action { get; set; }
         public StudioAction LastAction { get; set; }
+        public Dictionary<string, string> Fills { get; set; }
         public string Fill { get; set; }
         public List<StudioReplay> History { get; set; }
         public List<LifeLogEntry> Log { get; set; }
@@ -37,11 +39,12 @@ namespace AIRoom.Core
                 {
                     Schema = StudioCheckpoint.Current, RoomId = _room.Id, SessionId = _studio.SessionId,
                     Revision = _revision, NextRequestId = _studio.NextId,
-                    GoalId = _studio.GoalId, GoalVerb = StudioGoalVerb(),
+                    GoalId = _studio.GoalId, GoalVerb = StudioGoalVerb(), GoalTarget = _studio.GoalTarget,
                     RemainingTicks = _current == null ? 0 : (_current.End - _cursor).Ticks,
                     Action = _studio.Action?.Copy(), LastAction = _studio.LastAction?.Copy(),
-                    Fill = StudioFill(), Log = CloneLog(_log.All()), History = new List<StudioReplay>()
+                    Fill = StudioFill(_studio.Bindings.OnlyCup), Fills = new Dictionary<string, string>(), Log = CloneLog(_log.All()), History = new List<StudioReplay>()
                 };
+                foreach (var id in _studio.Bindings.Drinks.Keys) result.Fills.Add(id, StudioFill(id));
                 foreach (var entry in _studio.History) result.History.Add(CopyReplay(entry));
             }
             Dispatch(notes);
@@ -71,21 +74,41 @@ namespace AIRoom.Core
                     throw new ArgumentException("Invalid studio receipt history.");
                 track.History.Enqueue(CopyReplay(entry));
             }
-            if (saved.Fill != world.StudioFill() && !(world.StudioFill() == "half" && saved.Fill == "empty"))
-                throw new ArgumentException("Invalid cup state.");
-            if (saved.Fill != null) world._objectStates["cup_01"]["fill"] = saved.Fill;
+            var bindings = track.Bindings;
+            if (saved.Fills == null && bindings.OnlyCup == null || saved.Fills != null &&
+                saved.Fills.Count != bindings.Drinks.Count)
+                throw new ArgumentException("Cup bindings changed.");
+            foreach (var cup in bindings.Drinks.Keys)
+            {
+                string fill = saved.Fill;
+                if (saved.Fills != null && !saved.Fills.TryGetValue(cup, out fill))
+                    throw new ArgumentException("Missing studio cup.");
+                var original = world.StudioFill(cup);
+                if (fill != original && !(original == "half" && fill == "empty"))
+                    throw new ArgumentException("Invalid cup state.");
+                world._objectStates[cup]["fill"] = fill;
+            }
             if (saved.GoalId != null)
             {
-                if (saved.GoalVerb != "work" && saved.GoalVerb != "rest")
+                string target = saved.GoalTarget;
+                if (target == null && saved.Fills == null)
+                {
+                    // Legacy v1 checkpoints did not need a target in a single-desk room.
+                    if (saved.GoalVerb == "rest") target = bindings.Seat;
+                    else if (bindings.Work.Count == 1)
+                        foreach (var key in bindings.Work.Keys) target = key;
+                }
+                if (target == null || !world.StudioOptions().Exists(option => option.Kind == "start" &&
+                    option.Verb == saved.GoalVerb && option.Target == target))
                     throw new ArgumentException("Invalid studio goal.");
-                world.StartGoal(saved.GoalVerb, saved.GoalId, new List<Action>());
+                world.StartGoal(saved.GoalVerb, target, saved.GoalId, new List<Action>());
                 var active = world._current;
                 if (saved.RemainingTicks <= 0 || saved.RemainingTicks > (active.End - active.Start).Ticks)
                     throw new ArgumentException("Invalid remaining goal time.");
                 active.End = world._cursor.AddTicks(saved.RemainingTicks);
                 active.Start = active.End.AddSeconds(-active.Segment.Seconds);
             }
-            else if (saved.Action != null || saved.RemainingTicks != 0 || saved.GoalVerb != null)
+            else if (saved.Action != null || saved.RemainingTicks != 0 || saved.GoalVerb != null || saved.GoalTarget != null)
                 throw new ArgumentException("Orphaned studio action.");
 
             // The support point is reserved for the whole action. Never advance

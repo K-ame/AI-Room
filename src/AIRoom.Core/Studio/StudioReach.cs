@@ -14,6 +14,7 @@ namespace AIRoom.Core
         private readonly Vector3 _grip;
         private readonly Vector3 _lipOffset = new Vector3(.03f, .07f, .02f);
         private readonly float _upper, _lower, _gripError, _rimError;
+        public bool Visible { get; }
         public bool Reachable { get; }
 
         public StudioReach(SceneDefinition scene, string node, float[] seat, StudioRig rig)
@@ -28,7 +29,10 @@ namespace AIRoom.Core
             var anchor = Vector(seat);
             _shoulder = anchor + new Vector3(-.17f, .60f, -.04f);
             _mouth = anchor + new Vector3(0f, .74f, -.15f);
-            _grip = WorldPoint(scene, node, new Vector3(0f, .08f, 0f));
+            var grip = WorldPoint(scene, node, new Vector3(0f, .08f, 0f));
+            if (!grip.HasValue) return;
+            Visible = true;
+            _grip = grip.Value;
             var rest = anchor + new Vector3(-.20f, .35f, -.15f);
             var lifted = _grip + new Vector3(0f, .12f, 0f);
             Reachable = CanTraverse(rest, _grip) && CanTraverse(_grip, lifted) &&
@@ -40,7 +44,7 @@ namespace AIRoom.Core
         private static Vector3 Vector(float[] v) => new Vector3(v[0], v[1], v[2]);
 
         // SceneValidator has checked ids, cycles, component counts and units.
-        private static Vector3 WorldPoint(SceneDefinition scene, string node, Vector3 point)
+        private static Vector3? WorldPoint(SceneDefinition scene, string node, Vector3 point)
         {
             var nodes = new Dictionary<string, SceneInstance>(StringComparer.Ordinal);
             foreach (var instance in scene.Instances) nodes.Add(instance.Id, instance);
@@ -48,7 +52,7 @@ namespace AIRoom.Core
             for (int depth = 0; !string.IsNullOrEmpty(node); depth++)
             {
                 if (depth >= nodes.Count || !nodes.TryGetValue(node, out var part) || !part.Visible)
-                    throw new ArgumentException("Invalid or hidden studio cup binding.");
+                    return null;
                 var scale = part.Scale == null ? Vector3.One : Vector(part.Scale);
                 var euler = part.RotEulerDeg == null ? Vector3.Zero : Vector(part.RotEulerDeg) * ((float)Math.PI / 180);
                 var rotation = Quaternion.CreateFromYawPitchRoll(euler.Y, euler.X, euler.Z);
