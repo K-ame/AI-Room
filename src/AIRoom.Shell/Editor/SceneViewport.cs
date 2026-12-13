@@ -336,7 +336,7 @@ namespace AIRoom.Shell.Editor
             _showOverlays = show;
             _overlay.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             _axisWidget.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            RebuildOverlay();
+            if (_scene != null) Rebuild();
         }
 
         public void FocusSelection()
@@ -363,7 +363,7 @@ namespace AIRoom.Shell.Editor
 
         public void ApplyViewPreset(string preset)
         {
-            _previewCamera = null;
+            if (_previewCamera != null) PreviewCamera(null);
             if (preset == "top")
             {
                 _yaw = 0;
@@ -398,22 +398,18 @@ namespace AIRoom.Shell.Editor
 
         public void PreviewCamera(CameraDef camera)
         {
-            _previewCamera = camera;
-            if (camera == null)
+            if (camera != null && (!ToPoint(camera.Pos, out _) || !ToPoint(camera.LookAt, out _)))
+                camera = null;
+            if (!ReferenceEquals(_previewCamera, camera))
             {
-                RebuildOverlay();
-                UpdateCamera();
+                // The base layer contains helper meshes too. Never put the camera inside its own icon.
+                _previewCamera = camera;
+                Rebuild();
                 return;
             }
-
-            Point3D position;
-            Point3D lookAt;
-            if (!ToPoint(camera.Pos, out position) || !ToPoint(camera.LookAt, out lookAt))
-            {
-                _previewCamera = null;
-                UpdateCamera();
-                return;
-            }
+            if (camera == null) { UpdateCamera(); return; }
+            ToPoint(camera.Pos, out var position);
+            ToPoint(camera.LookAt, out var lookAt);
 
             _suppressCameraEvent = true;
             try
@@ -463,9 +459,12 @@ namespace AIRoom.Shell.Editor
 
             AddGround();
             BuildInstances();
-            BuildAnchors();
-            BuildCameras();
-            BuildLights();
+            if (_previewCamera == null && _showOverlays)
+            {
+                BuildAnchors();
+                BuildCameras();
+                BuildLights();
+            }
 
             MapObjectFocus();
             ApplyMaterials();
@@ -479,7 +478,7 @@ namespace AIRoom.Shell.Editor
         {
             AddPlane(_world, new Point3D(2.0, -0.035, 1.8), 70, 70, GroundMaterial(), null, false);
 
-            if (_showGrid)
+            if (_showGrid && _previewCamera == null)
             {
                 Color minor = Color.FromRgb(43, 46, 54);
                 Color major = Color.FromRgb(57, 61, 71);
@@ -521,6 +520,8 @@ namespace AIRoom.Shell.Editor
             foreach (var instance in _scene.Instances)
             {
                 if (instance == null) continue;
+                if (_previewCamera != null && (instance.Id == _previewCamera.Node || !VisibleInShot(instance)))
+                    continue;
                 Transform3D transform = BuildTransform(instance, transforms, visiting);
                 if (string.Equals(instance.Id, "room_shell", StringComparison.Ordinal))
                 {
@@ -540,6 +541,17 @@ namespace AIRoom.Shell.Editor
                     AddContactShadow(transform, center, spec.Size);
                 }
             }
+        }
+
+        private bool VisibleInShot(SceneInstance instance)
+        {
+            for (int depth = 0; instance != null && depth < _scene.Instances.Count; depth++)
+            {
+                if (!instance.Visible) return false;
+                if (string.IsNullOrEmpty(instance.Parent)) return true;
+                instance = FindInstance(instance.Parent);
+            }
+            return false;
         }
 
         private void MapObjectFocus()
@@ -955,9 +967,9 @@ namespace AIRoom.Shell.Editor
                 Material material = entry.Base;
                 var instance = entry.Tag as SceneInstance;
                 if (instance != null && !instance.Visible) material = entry.Hidden;
-                if (entry.Tag != null && ReferenceEquals(entry.Tag, _hovered) && !IsSelected(entry.Tag))
+                if (_previewCamera == null && entry.Tag != null && ReferenceEquals(entry.Tag, _hovered) && !IsSelected(entry.Tag))
                     material = entry.Hover;
-                if (IsSelected(entry.Tag)) material = entry.Selected;
+                if (_previewCamera == null && IsSelected(entry.Tag)) material = entry.Selected;
                 entry.Model.Material = material;
                 entry.Model.BackMaterial = material;
             }

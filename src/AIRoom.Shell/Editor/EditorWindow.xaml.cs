@@ -227,11 +227,17 @@ namespace AIRoom.Shell.Editor
             UpdateAssetSearchPlaceholder();
             UpdateStatusTool();
             if (_document != null) StartViewportClient();
+            if (StartWithAuthoring)
+            {
+                if (_loadFailed) Application.Current.Shutdown(1);
+                else StartAuthoring();
+            }
         }
 
         private void Window_Closed(object sender, EventArgs e)
         {
             _closed = true;
+            StopAuthoring();
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
             if (Viewport != null)
             {
@@ -5493,12 +5499,7 @@ namespace AIRoom.Shell.Editor
                 }
 
                 ReportVrmLicensesForExport();
-                var builder = new PackageBuilder(new ShellJsonCodec());
-                var generated = new Dictionary<string, byte[]>(StringComparer.Ordinal)
-                {
-                    [ClipManifest.FileName] = ClipPackage.Encode(_project.Clips)
-                };
-                builder.Build(_project.Directory, dialog.FileName, generated);
+                BuildEditorPackage(dialog.FileName);
                 AppendConsole("info", EditorText.F("editor.console.exported", ("path", dialog.FileName)));
                 ShowToast(EditorText.T("editor.toast.exportDone"));
                 UpdateBottomTab("console");

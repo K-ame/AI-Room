@@ -1,4 +1,6 @@
 {
+  "editor.aiLabel": "AI 连接",
+  "editor.aiLink": "允许当前用户的本地 AI 读取、编辑、保存和导出此项目",
   "nav.browse": "浏览",
   "nav.homeLibrary": "主页 / 库",
   "nav.projects": "我的项目",

@@ -7,9 +7,9 @@ namespace AIRoom.Shell.Data
     /// <summary>Per-user data directory (docs/spec/operations.md section 1).</summary>
     public sealed class AppPaths
     {
-        public AppPaths()
+        public AppPaths(string root = null)
         {
-            Root = Path.Combine(
+            Root = root != null ? Path.GetFullPath(root) : Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "AIRoom");
             LibraryRoot = Path.Combine(Root, "library");

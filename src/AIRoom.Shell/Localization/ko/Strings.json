@@ -1,4 +1,6 @@
 {
+  "editor.aiLabel": "AI 연결",
+  "editor.aiLink": "현재 사용자의 로컬 AI가 이 프로젝트를 읽고 편집하고 저장하고 내보내도록 허용",
   "nav.browse": "찾아보기",
   "nav.homeLibrary": "홈 / 라이브러리",
   "nav.projects": "내 프로젝트",

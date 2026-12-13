@@ -23,3 +23,7 @@ jobs:
         run: dotnet build src/AIRoom.Shell/AIRoom.Shell.csproj -c Release
       - name: Test
         run: dotnet run --project tests/AIRoom.Tests -c Release --no-build -- --strict
+      - name: Exercise the live WPF editor from external processes
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/test-live-editor.ps1

@@ -21,3 +21,11 @@ Rehearse runs a private snapshot through World using a manual clock, returning t
 Use `airoom-edit live --project <dir> inspect` for an open session. Pass `--request -` to read a JSON argument object on standard input or name a file. The action is the positional command. Pass `--revision` or include revision in the object, never both. Standard output is one JSON response. A failed response exits 1.
 
 The editor listens on a current-user named pipe derived from the full project path. Each connection exchanges one length-prefixed UTF-8 request and one response, capped at 2 MiB and 16 MiB respectively. There is no network listener. Clients must inspect after a disconnect or timeout before retrying a mutation.
+
+## WPF session
+
+Launch `airoom.exe --ai-project <path>` to open the editor directly with authoring enabled. A normally opened window remains disconnected until its AI toggle is enabled. The toggle allows local clients running as the same user to edit, save and export the current project. Switching it off or closing the window disconnects the endpoint. There is no interaction prompt per operation. `--offscreen --data-dir <private-path>` is used by Windows smoke tests.
+
+Select takes a selection string such as `inst:node`, `obj:item`, `anchor:owner/seat`, `cam:id`, `zone:id`, `light:id`, `cue:id`, `perf:id` or `env`, plus optional focus. Capture takes an optional camera id and produces a 960 × 540 PNG layout preview. It uses the current document without changing the user's view. Import takes a supported base file name in `.airoom-editor/inbox`, never overwrites existing assets and refreshes the asset catalog. Asset files are outside the document undo stack.
+
+Save uses the same canonical project files as the manual editor. Export saves if dirty, checks project, clip and setting validity, then writes a unique package under `.airoom-editor/exports`. Captures, exports and inbox contents stay out of the package. Close requires the latest revision and a clean document.

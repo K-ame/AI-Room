@@ -1,4 +1,6 @@
 {
+  "editor.aiLabel": "AI link",
+  "editor.aiLink": "Allow local AI clients for this user to read, edit, save and export this project",
   "nav.browse": "Browse",
   "nav.homeLibrary": "Home / Library",
   "nav.projects": "My projects",

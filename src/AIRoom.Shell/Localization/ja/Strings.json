@@ -1,4 +1,6 @@
 {
+  "editor.aiLabel": "AI 接続",
+  "editor.aiLink": "このユーザーのローカル AI にプロジェクトの読み取り・編集・保存・書き出しを許可",
   "nav.browse": "閲覧",
   "nav.homeLibrary": "ホーム / ライブラリ",
   "nav.projects": "マイプロジェクト",

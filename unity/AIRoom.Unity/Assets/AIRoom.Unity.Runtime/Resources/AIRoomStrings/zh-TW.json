@@ -1,4 +1,6 @@
 {
+  "editor.aiLabel": "AI 連線",
+  "editor.aiLink": "允許目前使用者的本機 AI 讀取、編輯、儲存和匯出此專案",
   "nav.browse": "瀏覽",
   "nav.homeLibrary": "主頁 / 庫",
   "nav.projects": "我的專案",

@@ -87,7 +87,9 @@ namespace AIRoom.Shell.Editor
                               !string.IsNullOrEmpty(project.Manifest.Entry.Room)
                 ? project.Manifest.Entry.Room
                 : "room.airoom.json";
-            project.RoomPath = Path.Combine(project.Directory, roomFile.Replace('/', Path.DirectorySeparatorChar));
+            project.RoomPath = Path.GetFullPath(Path.Combine(project.Directory, roomFile.Replace('/', Path.DirectorySeparatorChar)));
+            if (!IsInside(project.Directory, project.RoomPath))
+                throw new InvalidDataException("entry.room must be inside the project.");
             if (!File.Exists(project.RoomPath))
                 throw new FileNotFoundException(
                     LocalizationManager.Instance.Get("editor.project.missingRoomFile"), project.RoomPath);

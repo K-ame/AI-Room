@@ -519,6 +519,8 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <ToggleButton x:Name="AuthorLink" loc:Loc.Key="editor.aiLabel" Margin="0,0,8,0" MinWidth="50" Height="24"
+                        loc:Loc.ToolTip="editor.aiLink" Click="AuthorLink_Click" />
           <Button Style="{StaticResource ChromeIconButton}" Click="Minimize_Click" loc:Loc.ToolTip="editor.minimize">
             <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="9" />
           </Button>
