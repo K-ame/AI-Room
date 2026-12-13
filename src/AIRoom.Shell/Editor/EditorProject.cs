@@ -9,6 +9,7 @@ using AIRoom.Editing;
 using AIRoom.Packaging;
 using AIRoom.Shell.Data;
 using AIRoom.Shell.Localization;
+using AIRoom.Workbench;
 
 namespace AIRoom.Shell.Editor
 {
@@ -22,6 +23,8 @@ namespace AIRoom.Shell.Editor
         /// <summary>Audio lives under assets/audio/ (audio.md); the validator rejects any other location.</summary>
         public string AudioAssetsDirectory => Path.Combine(AssetsDirectory, "audio");
         public PackageManifest Manifest { get; private set; }
+        private ProjectAvatars _avatars;
+        public ProjectAvatars Avatars => _avatars ??= new ProjectAvatars(Directory);
         public RoomDefinition Room { get; private set; }
         public SceneDefinition Scene { get; private set; }
         public List<string> Assets { get; private set; } = new List<string>();
@@ -305,6 +308,14 @@ namespace AIRoom.Shell.Editor
 
             string source = Path.GetFullPath(sourcePath);
             string relative = IsSupportedAudio(name) ? "assets/audio/" + name : "assets/" + name;
+            if (!string.Equals(Path.GetExtension(source), Path.GetExtension(name), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Keep the original asset extension.");
+            if (IsVrm(name))
+            {
+                Avatars.Import(source, relative, overwrite);
+                ReloadManifest();
+                return relative;
+            }
             if (string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
                 return relative;
 
@@ -334,39 +345,19 @@ namespace AIRoom.Shell.Editor
                 catch { }
             }
 
-            if (IsVrm(name))
-            {
-                try { RecordVrmLicense(target, relative); }
-                catch
-                {
-                    // Keep the project consistent: a model without its license entry must not stay behind.
-                    try { File.Delete(target); } catch { }
-                    throw;
-                }
-            }
             return relative;
         }
 
-        /// <summary>
-        /// Reads the VRM's own license metadata (package-format.md section 7) and records it in
-        /// <c>manifest.models[]</c>. An unreadable model still gets an entry with an unknown redistribution
-        /// flag, so a distribution build refuses it instead of shipping it unreviewed.
-        /// </summary>
-        private void RecordVrmLicense(string filePath, string relative)
+        public bool SelectAvatar(string relative)
         {
-            ModelLicense license = VrmLicenseReader.TryRead(File.ReadAllBytes(filePath));
-            if (license == null)
-                license = new ModelLicense { Name = Path.GetFileNameWithoutExtension(filePath) };
-            license.Path = relative;
+            if (!Avatars.Select(relative)) return false;
+            ReloadManifest();
+            return true;
+        }
 
-            if (Manifest == null) return; // a project without a manifest cannot record licenses
-            if (Manifest.Models == null) Manifest.Models = new List<ModelLicense>();
-            int existing = Manifest.Models.FindIndex(model =>
-                model != null && string.Equals(model.Path, relative, StringComparison.Ordinal));
-            if (existing >= 0) Manifest.Models[existing] = license;
-            else Manifest.Models.Add(license);
-
-            WriteAtomic(Path.Combine(Directory, "manifest.airoom.json"), ShellJson.Write(Manifest, true));
+        private void ReloadManifest()
+        {
+            Manifest = ShellJson.Read<PackageManifest>(Path.Combine(Directory, "manifest.airoom.json"));
         }
 
         /// <summary>The recorded license for a project-relative model path, or null.</summary>

@@ -10,7 +10,7 @@ namespace AIRoom.Tests
     /// <summary>Executable specification of the VRM metadata reading rule (package-format.md section 7).</summary>
     public sealed class VrmLicenseTests
     {
-        private static byte[] Glb(string json)
+        internal static byte[] Glb(string json)
         {
             byte[] payload = Encoding.UTF8.GetBytes(json);
             int padded = (payload.Length + 3) & ~3;
