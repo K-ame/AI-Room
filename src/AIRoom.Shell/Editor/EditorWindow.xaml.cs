@@ -203,7 +203,8 @@ namespace AIRoom.Shell.Editor
                 RefreshCueTimeline();
                 RefreshPerformanceTracks();
                 RefreshConsole();
-                UpdateBottomTab("assets");
+                UpdateBottomTab(_document.Room.Start != null && _document.Room.Objects?.Count > 0
+                    ? "rehearsal" : "assets");
                 UpdateViewportStats();
 
                 AppendConsole("info", EditorText.F("editor.console.projectOpened", ("path", _project.Directory)));
@@ -237,6 +238,7 @@ namespace AIRoom.Shell.Editor
         private void Window_Closed(object sender, EventArgs e)
         {
             _closed = true;
+            StopRehearsal();
             StopAuthoring();
             CompositionTarget.Rendering -= CompositionTarget_Rendering;
             if (Viewport != null)
@@ -468,6 +470,7 @@ namespace AIRoom.Shell.Editor
             }
             RefreshAssetGrid();
             if (_bottomTab == "audio") RefreshAudioPanel();
+            if (_bottomTab == "rehearsal") RefreshRehearsal(true);
             UpdateViewportStats();
         }
 
@@ -2738,6 +2741,12 @@ namespace AIRoom.Shell.Editor
         {
             if (ProjectPanel == null || ConsolePanel == null || ValidationPanel == null) return;
             _bottomTab = tab ?? "assets";
+            if (RehearsalPanel != null)
+            {
+                RehearsalPanel.Visibility = _bottomTab == "rehearsal" ? Visibility.Visible : Visibility.Collapsed;
+                if (_bottomTab == "rehearsal") RefreshRehearsal(false);
+                else StopRehearsal();
+            }
             ProjectPanel.Visibility = _bottomTab == "assets" ? Visibility.Visible : Visibility.Collapsed;
             ConsolePanel.Visibility = _bottomTab == "console" ? Visibility.Visible : Visibility.Collapsed;
             ValidationPanel.Visibility = _bottomTab == "validation" ? Visibility.Visible : Visibility.Collapsed;
@@ -2758,6 +2767,7 @@ namespace AIRoom.Shell.Editor
             else if (_bottomTab == "tracks" && TrackTab != null && TrackTab.IsChecked != true) TrackTab.IsChecked = true;
             else if (_bottomTab == "clips" && ClipTab != null && ClipTab.IsChecked != true) ClipTab.IsChecked = true;
             else if (_bottomTab == "audio" && AudioTab != null && AudioTab.IsChecked != true) AudioTab.IsChecked = true;
+            else if (_bottomTab == "rehearsal" && RehearsalTab.IsChecked != true) RehearsalTab.IsChecked = true;
             else if (_bottomTab == "assets" && ProjectTab != null && ProjectTab.IsChecked != true) ProjectTab.IsChecked = true;
 
             UpdateBottomSummary();
@@ -2768,6 +2778,11 @@ namespace AIRoom.Shell.Editor
         private void UpdateBottomSummary()
         {
             if (BottomSummary == null) return;
+            if (_bottomTab == "rehearsal")
+            {
+                BottomSummary.Text = EditorText.T("editor.rehearsalHint");
+                return;
+            }
             if (_bottomTab == "console")
             {
                 int warnings = _consoleEntries.Count(entry => entry.Level == "warning");

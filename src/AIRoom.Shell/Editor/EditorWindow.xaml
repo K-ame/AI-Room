@@ -489,7 +489,7 @@
         <RowDefinition Height="38" />
         <RowDefinition Height="*" />
         <RowDefinition Height="4" />
-        <RowDefinition Height="192" />
+        <RowDefinition Height="198" MinHeight="176" />
         <RowDefinition Height="24" />
       </Grid.RowDefinitions>
 
@@ -948,14 +948,20 @@
               BorderBrush="{DynamicResource EditorBorderBrush}" BorderThickness="0,1,0,0">
         <Grid>
           <Grid.RowDefinitions>
-            <RowDefinition Height="30" />
+            <RowDefinition Height="36" />
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
           <Grid Margin="7,0,10,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <RadioButton x:Name="ProjectTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="assets"
                            IsChecked="True" Checked="BottomTab_Checked" loc:Loc.Key="editor.showAssets" />
+              <RadioButton x:Name="RehearsalTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="rehearsal"
+                           Checked="BottomTab_Checked" loc:Loc.Key="editor.rehearsal" loc:Loc.ToolTip="editor.rehearsalHint" />
               <RadioButton x:Name="ConsoleTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="console"
                            Checked="BottomTab_Checked" loc:Loc.Key="editor.bottom.console" />
               <RadioButton x:Name="ValidationTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="validation"
@@ -969,11 +975,76 @@
               <RadioButton x:Name="AudioTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="audio"
                            Checked="BottomTab_Checked" loc:Loc.Key="editor.bottom.audio" />
             </StackPanel>
-            <TextBlock x:Name="BottomSummary" FontSize="9.5" Foreground="{DynamicResource FaintBrush}"
+            <TextBlock x:Name="BottomSummary" Grid.Column="1" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" Foreground="{DynamicResource FaintBrush}"
                        HorizontalAlignment="Right" VerticalAlignment="Center" />
           </Grid>
 
           <Grid Grid.Row="1" Margin="9,0,9,7">
+            <!-- Private behavior simulation. No write-back to the authored document. -->
+            <Grid x:Name="RehearsalPanel" Visibility="Collapsed" Margin="6,5,6,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="328" />
+                <ColumnDefinition Width="30" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <DockPanel LastChildFill="False" Margin="0,0,0,9">
+                  <TextBlock loc:Loc.Key="editor.rehearsalSelect" DockPanel.Dock="Left" FontSize="13" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="ActionStatus" DockPanel.Dock="Right" FontSize="11.5" FontWeight="Medium"
+                             Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="34" />
+                  </Grid.ColumnDefinitions>
+                  <ComboBox x:Name="ActionChoice" Height="32" Style="{StaticResource AppComboBox}"
+                            SelectionChanged="ActionChoice_Changed" DisplayMemberPath="Name"
+                            loc:Loc.ToolTip="editor.rehearsalSelect" Margin="0,0,6,0" />
+                  <Button x:Name="LocateAction" Grid.Column="1" Width="32" Height="32" Click="LocateAction_Click"
+                          Style="{StaticResource ChromeIconButton}" loc:Loc.ToolTip="editor.rehearsalFocus">
+                    <TextBlock Text="&#xE81D;" FontFamily="{StaticResource IconFont}" FontSize="16" />
+                  </Button>
+                </Grid>
+                <TextBlock x:Name="ActionDetail" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"
+                           Margin="0,7,0,8" TextTrimming="CharacterEllipsis" Height="18" />
+                <StackPanel Orientation="Horizontal">
+                  <Button x:Name="RehearsalRun" Style="{StaticResource PrimaryButton}" Padding="16,0" Height="30"
+                          Click="RunRehearsal_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                 VerticalAlignment="Center" Margin="0,0,7,0" Foreground="{DynamicResource OnAccentBrush}" />
+                      <TextBlock loc:Loc.Key="editor.rehearse" Foreground="{DynamicResource OnAccentBrush}"
+                                 FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="RehearsalReset" Style="{StaticResource SecondaryButton}" Padding="12,0" Height="30"
+                          loc:Loc.Key="editor.rehearsalReset" Click="ResetRehearsal_Click" Margin="8,0,0,0" />
+                </StackPanel>
+              </StackPanel>
+              <Border Grid.Column="1" Width="1" Background="{DynamicResource EditorBorderBrush}" Margin="0,6" />
+              <Grid Grid.Column="2" VerticalAlignment="Center">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="28" />
+                  <RowDefinition Height="62" />
+                  <RowDefinition Height="30" />
+                </Grid.RowDefinitions>
+                <DockPanel LastChildFill="True">
+                  <TextBlock x:Name="ActionClock" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12"
+                             Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="ActionTitle" FontSize="13" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextStrongBrush}" TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Center" Margin="0,0,14,0" />
+                </DockPanel>
+                <UniformGrid x:Name="ActionBeats" Grid.Row="1" Rows="1" Margin="0,5,-7,3" />
+                <Slider x:Name="ActionScrub" Grid.Row="2" Style="{StaticResource AppSlider}" Minimum="0" Maximum="1"
+                        IsMoveToPointEnabled="True" SmallChange="40" LargeChange="200"
+                        PreviewMouseLeftButtonDown="ActionScrub_Begin" ValueChanged="ActionScrub_Changed" />
+                <TextBlock x:Name="RehearsalMessage" Grid.Row="1" Grid.RowSpan="2" TextWrapping="Wrap" FontSize="12.5"
+                           Margin="0,8,12,0" Foreground="{DynamicResource MutedBrush}" />
+              </Grid>
+            </Grid>
             <!-- project browser -->
             <Grid x:Name="ProjectPanel" AllowDrop="True" DragOver="ProjectPanel_DragOver"
                   Drop="ProjectPanel_Drop">

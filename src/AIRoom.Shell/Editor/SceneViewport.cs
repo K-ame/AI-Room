@@ -181,6 +181,7 @@ namespace AIRoom.Shell.Editor
             _worldVisual.Content = _world;
             _overlay.Children.Add(_overlayVisual);
             _overlayVisual.Content = _overlayWorld;
+            _overlay.Children.Add(new ModelVisual3D { Content = _rehearsalWorld });
 
             Children.Add(_viewport);
             Children.Add(_frameImage);
@@ -362,7 +363,13 @@ namespace AIRoom.Shell.Editor
         private void FocusPoint(Point3D point)
         {
             _pivot = point;
-            _distance = Math.Max(2.2, Math.Min(_distance, 5.5));
+            if (_selected != null && TryGetBounds(_selected, out var bounds))
+            {
+                double diameter = new Vector3D(bounds.SizeX, bounds.SizeY, bounds.SizeZ).Length;
+                double aspect = ActualWidth / Math.Max(1, ActualHeight);
+                _distance = Math.Clamp(diameter * Math.Max(1, aspect) * 1.1, 1.65, 60);
+            }
+            else _distance = Math.Clamp(_distance, 2.2, 5.5);
             _eye = _pivot + OffsetFromAngles(_yaw, _pitch) * _distance;
             UpdateCamera();
         }
@@ -899,6 +906,7 @@ namespace AIRoom.Shell.Editor
 
         private void RebuildOverlay()
         {
+            DrawRehearsalArm();
             _overlayWorld.Children.Clear();
             _gizmoHits.Clear();
             if (!_showOverlays || _previewCamera != null) return;
@@ -2029,7 +2037,9 @@ namespace AIRoom.Shell.Editor
         {
             var brush = new SolidColorBrush(color);
             brush.Freeze();
-            var material = new EmissiveMaterial(brush);
+            var material = new MaterialGroup();
+            material.Children.Add(new DiffuseMaterial(Brushes.Black));
+            material.Children.Add(new EmissiveMaterial(brush));
             material.Freeze();
             return material;
         }
