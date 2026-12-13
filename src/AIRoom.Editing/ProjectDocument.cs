@@ -92,6 +92,15 @@ namespace AIRoom.Editing
 
         public event Action Changed;
 
+        /// <summary>Monotonic within one open document, including undo, redo and asset refresh.</summary>
+        public long Revision { get; private set; }
+
+        private void PublishChange()
+        {
+            Revision++;
+            Changed?.Invoke();
+        }
+
         public void Execute(IEditCommand command)
         {
             if (command == null) throw new ArgumentNullException(nameof(command));
@@ -118,7 +127,7 @@ namespace AIRoom.Editing
             command.Revert(_room, _scene, _assets);
             _undo.RemoveAt(_undo.Count - 1);
             _redo.Add(command);
-            Changed?.Invoke();
+            PublishChange();
         }
 
         public void Redo()
@@ -129,7 +138,7 @@ namespace AIRoom.Editing
             command.Apply(_room, _scene, _assets);
             _redo.RemoveAt(_redo.Count - 1);
             _undo.Add(command);
-            Changed?.Invoke();
+            PublishChange();
         }
 
         public void MarkSaved()
@@ -145,7 +154,7 @@ namespace AIRoom.Editing
         public void UpdateAssets(IReadOnlyCollection<string> availableAssets)
         {
             _assets = availableAssets;
-            Changed?.Invoke();
+            PublishChange();
         }
 
         public ProjectValidation Validate()
@@ -190,7 +199,7 @@ namespace AIRoom.Editing
                 }
             }
 
-            Changed?.Invoke();
+            PublishChange();
         }
 
         private sealed class RoomCommandAdapter : IProjectCommand
