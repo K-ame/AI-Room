@@ -46,9 +46,19 @@ Use `editor_asset` (CLI action `asset`) with the imported project-relative `asse
 
 The static layout reader handles GLB 2.0 and embedded base64 glTF triangle meshes up to 32 MiB per file, 250,000 distinct positions and 500,000 placed triangles per asset. It reads base colour factors. It does not fetch external buffers or apply textures, skins, morph animation or runtime shading. Sparse and compressed geometry can require a separate preview mesh.
 
+### Using an external asset library
+
+Run `airoom-mcp --editor <project> --shell <airoom.exe> --asset-root <directory>` to make one local folder available to the author. Call `editor_sources {}` to list folders and importable files. Each page has at most 100 entries. Pass a returned `folder` path and optional `offset` from `next_offset` to continue. For one file use `editor_sources {"source":"Actors/Aoi.vrm"}` to check the size and VRM header before it enters a project.
+
+Pass `{"revision":"<current>","source":"Actors/Aoi.vrm","asset":"actor.vrm"}` to `editor_import`. Omitting `asset` preserves the original file name. The server confines source paths to the configured directory, rejects linked paths, and removes its temporary inbox file after the call. Without a configured root the server only accepts files already staged in the project inbox. The CLI can import a file directly from an explicit path.
+
+```powershell
+airoom-edit live --project $project import --source 'D:\Models\Actor 01.vrm' --revision $revision
+```
+
 ### Importing and selecting a character
 
-Import a VRM 0.x or 1.0 file using `editor_import`. The importer reads the GLB JSON header (up to 16 MiB) before committing the binary and metadata. Use `editor_avatar {}` or the `result.avatars` field of inspect or validate to read all registered models and the active path. `editor_asset` on a VRM returns the recorded license, the source header, unique in-range human bone bindings and missing body points. These diagnostics do not test mesh decoding or runtime skinning.
+Import a VRM 0.x or 1.0 file using `editor_import`. The importer reads the GLB JSON header (up to 16 MiB) before committing the binary and metadata. Use `editor_avatar {}` or the `result.avatars` field of inspect or validate to read all registered models and the active path. `editor_asset` on a VRM returns the recorded license, the source header, unique in-range human bone bindings and missing body points. If an embedded PNG or JPEG is available, the tool can also return its thumbnail. These diagnostics do not test mesh decoding or runtime skinning.
 
 ```json
 {"asset":"assets/actor.vrm","revision":"<current>"}

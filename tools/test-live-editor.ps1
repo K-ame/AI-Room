@@ -98,6 +98,14 @@ try {
     $created = Invoke-EditorCommand model @{asset='shape.glb'; parts=@($solid)}
     Assert-EditorResult ($created.result.asset -eq 'assets/shape.glb' -and $priorRevision -ne $created.revision) 'new model'
     $null = Invoke-EditorCommand model @{asset='shape.glb'; parts=@($solid)} 'io_error'
+    $libraryFile = Join-Path $root 'external model.glb'
+    Copy-Item -LiteralPath (Join-Path $project 'assets/shape.glb') -Destination $libraryFile
+    $imported = & $cli live --project $project import --source $libraryFile --revision $script:revision | ConvertFrom-Json
+    Assert-EditorResult ($imported.ok -and $imported.result.asset -eq 'assets/external model.glb') 'import directly from disk'
+    $script:revision = $imported.revision
+    Assert-EditorResult ((Get-FileHash -LiteralPath $libraryFile).Hash -eq
+        (Get-FileHash -LiteralPath (Join-Path $project $imported.result.asset)).Hash) 'import kept exact bytes'
+    Assert-EditorResult (@(Get-ChildItem -LiteralPath $inbox -File).Count -eq 1) 'cleaned only temporary inbox copy'
     $built = Invoke-EditorCommand asset @{asset='assets/shape.glb'; node='part'}
     Assert-EditorResult ($built.result.nodes[0].triangles -eq 12 -and $built.result.bounds.max[1] -eq 1) 'GLB geometry'
     if ($Artifacts) { Copy-Item -LiteralPath (Join-Path $project 'assets/shape.glb') -Destination (Join-Path $Artifacts 'shape.glb') }

@@ -46,15 +46,16 @@ namespace AIRoom.Mcp
         private static int RunEditor(string[] args)
         {
             if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1])) return 2;
-            string shell = null;
+            string shell = null, assetRoot = null;
             bool offscreen = false;
             for (int i = 2; i < args.Length; i++)
             {
                 if (args[i] == "--shell" && i + 1 < args.Length) shell = args[++i];
+                else if (args[i] == "--asset-root" && i + 1 < args.Length) assetRoot = args[++i];
                 else if (args[i] == "--offscreen") offscreen = true;
                 else return 2;
             }
-            var server = new McpServer(new EditorTools(args[1], shell, offscreen));
+            var server = new McpServer(new EditorTools(args[1], shell, offscreen, assetRoot));
             server.RunAsync(Console.In, Console.Out, CancellationToken.None).GetAwaiter().GetResult();
             return 0;
         }

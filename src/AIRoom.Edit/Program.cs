@@ -27,6 +27,7 @@ namespace AIRoom.Edit
             "Usage:\n" +
             "  airoom-edit create --project <new-dir> --id <package-id> --title <title> [--author <name>]\n" +
             "  airoom-edit live --project <dir> <action> [--request <file|->] [--revision <revision>]\n" +
+            "  airoom-edit live --project <dir> import --source <model-or-audio-file> --revision <revision>\n" +
             "  airoom-edit ops [--op <operation>]\n" +
             "  airoom-edit apply --project <dir> --plan <file> [--dry-run] [--allow-invalid]\n" +
             "  airoom-edit export --project <dir> --out <file>\n" +
@@ -84,19 +85,21 @@ namespace AIRoom.Edit
 
         private static int Live(string[] args)
         {
-            string project = null, action = null, path = null, revision = null;
+            string project = null, action = null, path = null, revision = null, source = null;
             for (int i = 1; i < args.Length; i++)
             {
                 var arg = args[i];
                 if (IsHelp(arg)) { WriteHelp(); return ExitOk; }
                 if (arg == "--project" && TakeValue(args, ref i, out project)) continue;
                 if (arg == "--request" && TakeValue(args, ref i, out path)) continue;
+                if (arg == "--source" && source == null && TakeValue(args, ref i, out source)) continue;
                 if (arg == "--revision" && TakeValue(args, ref i, out revision)) continue;
                 if (arg.StartsWith("-", StringComparison.Ordinal) || action != null)
                     return Usage("unexpected argument: " + arg);
                 action = arg;
             }
             if (project == null || action == null) return Usage("live requires --project and an action");
+            if (source != null && action != "import") return Usage("--source is only available for live import");
             try
             {
                 var input = path == null ? new JsonObject() : JsonSerializer.Deserialize<JsonObject>(
@@ -104,6 +107,13 @@ namespace AIRoom.Edit
                 if (input == null || !input.TryAdd("action", action) ||
                     revision != null && !input.TryAdd("revision", revision))
                     return Usage("specify the action and revision only once");
+                using var staged = source == null ? null : new AssetSources(Path.GetDirectoryName(Path.GetFullPath(source)))
+                    .Stage(project, Path.GetFileName(source), (string)input["asset"]);
+                if (staged != null)
+                {
+                    input["asset"] = staged.Name;
+                    input["inbox"] = staged.Inbox;
+                }
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(65));
                 var response = EditorPipe.SendAsync(project, input, stop.Token).GetAwaiter().GetResult();
                 WriteResult(response);
@@ -112,6 +122,9 @@ namespace AIRoom.Edit
             catch (TimeoutException) { return Rejected("editor_offline", "Open airoom --ai-project <dir> first."); }
             catch (OperationCanceledException) { return Rejected("editor_timeout", "Inspect the editor before retrying."); }
             catch (JsonException ex) { return Rejected("invalid_request", ex.Message); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException)
+            { return Rejected("invalid_request", ex.Message); }
+            catch (UnauthorizedAccessException ex) { return Rejected("access_denied", ex.Message); }
             catch (IOException ex) { return Rejected("io_error", ex.Message); }
         }
 

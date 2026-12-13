@@ -124,7 +124,7 @@ namespace AIRoom.Shell.Editor
                     var model = Models.Get(command.Asset);
                     return new { command.Asset, command.Node, model.Issue, model.Nodes, Bounds = model.Bounds(command.Node) };
                 case "import":
-                    return ImportFromInbox(command.Asset);
+                    return ImportFromInbox(command.Inbox ?? command.Asset, command.Asset);
                 case "model":
                     return CreateModel(command.Asset, command.Parts);
                 case "save":
@@ -174,15 +174,16 @@ namespace AIRoom.Shell.Editor
             finally { File.Delete(path); }
         }
 
-        private object ImportFromInbox(string name)
+        private object ImportFromInbox(string name, string destination)
         {
             if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) ||
-                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !EditorProject.IsImportableAsset(name))
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !EditorProject.IsImportableAsset(name) ||
+                string.IsNullOrWhiteSpace(destination))
                 throw new ArgumentException("Provide one supported file name under .airoom-editor/inbox.");
             string source = Path.Combine(AuthorFolder("inbox"), name);
             if (!File.Exists(source) || (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentException("The inbox asset must be a regular file.");
-            return ImportForAuthor(source, name);
+            return ImportForAuthor(source, destination);
         }
 
         private object ImportForAuthor(string source, string name)

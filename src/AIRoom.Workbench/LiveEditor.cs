@@ -19,6 +19,7 @@ public sealed class EditorCommand
     public bool Focus { get; set; }
     public string Camera { get; set; }
     public string Asset { get; set; }
+    public string Inbox { get; set; }
     public ModelPart[] Parts { get; set; }
     public string Node { get; set; }
     public string Op { get; set; }
@@ -72,6 +73,8 @@ public sealed class LiveEditor
             if (request?.Action == null) return Reply(error: "invalid_request");
             if (request.Action != "apply" && (request.DryRun || request.Plan != null))
                 return Reply(error: "unexpected_plan");
+
+            if (request.Inbox != null && request.Action != "import") return Reply(error: "unexpected_inbox");
 
             switch (request.Action)
             {
