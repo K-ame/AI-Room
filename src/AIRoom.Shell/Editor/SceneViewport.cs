@@ -112,9 +112,9 @@ namespace AIRoom.Shell.Editor
 
         private Point3D _pivot = new Point3D(2.0, 1.1, 1.8);
         private Point3D _eye;
-        private double _yaw = 32.0;
-        private double _pitch = 20.0;
-        private double _distance = 8.8;
+        private double _yaw = 25.0;
+        private double _pitch = 24.0;
+        private double _distance = 9.0;
         private CameraDef _previewCamera;
 
         private bool _dragActive;
@@ -283,7 +283,10 @@ namespace AIRoom.Shell.Editor
 
         public void SetSelection(object selection)
         {
+            bool guidesChanged = !ReferenceEquals(_selected, selection) &&
+                (_selected is CameraDef or SceneLight || selection is CameraDef or SceneLight);
             _selected = selection;
+            if (guidesChanged && _showOverlays && _previewCamera == null) { Rebuild(); return; }
             ApplyMaterials();
             RebuildOverlay();
         }
@@ -491,8 +494,8 @@ namespace AIRoom.Shell.Editor
 
             if (_showGrid && _previewCamera == null)
             {
-                Color minor = Color.FromRgb(43, 46, 54);
-                Color major = Color.FromRgb(57, 61, 71);
+                Color minor = Color.FromRgb(19, 22, 28);
+                Color major = Color.FromRgb(32, 37, 46);
                 double step = Math.Max(0.1, _gridSize);
                 for (double x = -4.0; x <= 10.001; x += step)
                 {
@@ -533,18 +536,7 @@ namespace AIRoom.Shell.Editor
                     continue;
                 }
                 _proxyInstances.Add(instance.Id);
-                if (instance.Role == SceneInstanceRoles.RoomShell || instance.Id == "room_shell" ||
-                    (instance.Node ?? "").EndsWith("RoomShell", StringComparison.OrdinalIgnoreCase))
-                {
-                    BuildRoomShell(instance, transform);
-                    continue;
-                }
-
-                ProxySpec spec = ProxyFor(instance);
-                Point3D center = new Point3D(0, spec.CenterAnchored ? 0 : spec.Size.Y / 2.0, 0);
-                AddBox(_world, transform, center, spec.Size, OverrideColor(instance, spec.Color), instance, false);
-                _proxyCount++;
-                if (!spec.CenterAnchored && VisibleInShot(instance)) AddContactShadow(transform, spec.Size);
+                AddProxy(instance, transform);
             }
         }
 
@@ -578,17 +570,6 @@ namespace AIRoom.Shell.Editor
                         bounds.Y + bounds.SizeY / 2.0,
                         bounds.Z + bounds.SizeZ / 2.0);
             }
-        }
-
-        private void BuildRoomShell(SceneInstance instance, Transform3D transform)
-        {
-            Color floor = Color.FromRgb(45, 39, 34);
-            Color wall = Color.FromRgb(56, 58, 64);
-            AddBox(_world, transform, new Point3D(2.0, -0.02, 1.8), new Size3D(5.8, 0.08, 4.6), floor, instance, false);
-            AddBox(_world, transform, new Point3D(2.0, 1.5, -0.2), new Size3D(5.8, 3.0, 0.12), wall, instance, false);
-            AddBox(_world, transform, new Point3D(-0.92, 1.5, 1.8), new Size3D(0.12, 3.0, 4.6), wall, instance, false);
-            _proxyCount += 3;
-            _pivots[instance] = transform.Transform(new Point3D(2.0, 0, 1.8));
         }
 
         private Transform3D BuildTransform(SceneInstance instance, Dictionary<string, Transform3D> cache, HashSet<string> visiting)
@@ -650,7 +631,7 @@ namespace AIRoom.Shell.Editor
                     Point3D position;
                     if (!ToPoint(anchor.Pos, out position)) continue;
                     var selection = new EditorAnchorSelection(obj, anchor);
-                    AddBox(_world, null, position, new Size3D(0.16, 0.16, 0.16),
+                    AddBox(_world, null, position, new Size3D(0.09, 0.09, 0.09),
                         Color.FromRgb(232, 198, 105), selection, true);
                     AddLine(_world, new Point3D(position.X, 0.0, position.Z), position, 0.011,
                         Color.FromRgb(142, 120, 66), null, false);
@@ -667,8 +648,10 @@ namespace AIRoom.Shell.Editor
                 if (camera == null) continue;
                 Point3D position;
                 if (!ToPoint(camera.Pos, out position)) continue;
-                AddBox(_world, null, position, new Size3D(0.2, 0.2, 0.2),
+                AddBox(_world, null, position, new Size3D(0.11, 0.085, 0.085),
                     Color.FromRgb(86, 194, 232), camera, true);
+                _pivots[camera] = position;
+                if (!IsSelected(camera)) continue;
                 Point3D lookAt;
                 if (ToPoint(camera.LookAt, out lookAt))
                 {
@@ -681,7 +664,6 @@ namespace AIRoom.Shell.Editor
                         Color.FromRgb(64, 142, 174), null, false);
                     AddCameraCoverage(camera, position, false, position);
                 }
-                _pivots[camera] = position;
             }
         }
 
@@ -737,85 +719,12 @@ namespace AIRoom.Shell.Editor
                 Point3D position;
                 if (!ToPoint(light.Pos, out position)) continue;
                 Color color = ParseColor(light.ColorSrgb, Color.FromRgb(255, 224, 168));
-                AddBox(_world, null, position, new Size3D(0.15, 0.15, 0.15), color, light, true);
+                AddBox(_world, null, position, new Size3D(0.085, 0.085, 0.085), color, light, true);
                 Point3D lookAt;
-                if (ToPoint(light.LookAt, out lookAt))
+                if (IsSelected(light) && ToPoint(light.LookAt, out lookAt))
                     AddLine(_world, position, lookAt, 0.009, color, null, false);
                 _pivots[light] = position;
             }
-        }
-
-        private ProxySpec ProxyFor(SceneInstance instance)
-        {
-            string node = (instance.Node ?? instance.Id ?? string.Empty).ToLowerInvariant();
-            if (node.Contains("room") && node.Contains("shell"))
-                return Spec(5.8, 0.08, 4.6, Color.FromRgb(45, 39, 34), true);
-            if (node.Contains("deskchair") || node.Contains("chair"))
-                return Spec(0.62, 0.95, 0.62, Color.FromRgb(78, 92, 110));
-            if (node.Contains("deskpc") || node.Contains("computer"))
-                return Spec(0.72, 0.46, 0.08, Color.FromRgb(48, 62, 80));
-            if (node.Contains("pckeyboard"))
-                return Spec(0.45, 0.035, 0.16, Color.FromRgb(60, 68, 80));
-            if (node.Contains("mouse"))
-                return Spec(0.08, 0.035, 0.12, Color.FromRgb(72, 80, 92));
-            if (node.Contains("pencup") || node.Contains("cup"))
-                return Spec(0.12, 0.16, 0.12, Color.FromRgb(190, 124, 96));
-            if (node.Contains("headphone"))
-                return Spec(0.2, 0.18, 0.12, Color.FromRgb(64, 72, 84));
-            if (node.Contains("floorlamp"))
-                return Spec(0.3, 1.7, 0.3, Color.FromRgb(181, 140, 90));
-            if (node.Contains("desklamp") || node.Contains("lamp"))
-                return Spec(0.28, 0.6, 0.28, Color.FromRgb(189, 141, 88));
-            if (node.Contains("tray"))
-                return Spec(0.4, 0.03, 0.26, Color.FromRgb(84, 74, 62));
-            if (node.Contains("bookshelf"))
-                return Spec(1.5, 2.0, 0.4, Color.FromRgb(110, 76, 52));
-            if (node.Contains("book"))
-                return Spec(0.08, 0.22, 0.16, Color.FromRgb(127, 84, 76));
-            if (node.Contains("plantsmall"))
-                return Spec(0.45, 0.8, 0.45, Color.FromRgb(81, 125, 88));
-            if (node.Contains("plantlarge") || node.Contains("plant"))
-                return Spec(0.7, 1.5, 0.7, Color.FromRgb(66, 107, 74));
-            if (node.Contains("sofa"))
-                return Spec(2.4, 0.8, 0.95, Color.FromRgb(126, 92, 77));
-            if (node.Contains("cushion"))
-                return Spec(0.45, 0.4, 0.2, Color.FromRgb(164, 114, 102));
-            if (node.Contains("window"))
-                return Spec(1.8, 1.3, 0.08, Color.FromRgb(82, 130, 172), true);
-            if (node.Contains("curtain"))
-                return Spec(0.7, 2.4, 0.08, Color.FromRgb(90, 99, 115), true);
-            if (node.Contains("rug"))
-                return Spec(3.0, 0.02, 2.4, Color.FromRgb(93, 76, 108));
-            if (node.Contains("keyboardinstrument") || node.Contains("piano"))
-                return Spec(1.4, 0.75, 0.45, Color.FromRgb(74, 84, 99));
-            if (node.Contains("bench"))
-                return Spec(1.4, 0.45, 0.45, Color.FromRgb(110, 92, 70));
-            if (node.Contains("sheetmusic"))
-                return Spec(0.4, 0.02, 0.3, Color.FromRgb(208, 205, 194));
-            if (node.Contains("pictureframe") || node.Contains("picture"))
-                return Spec(0.6, 0.8, 0.06, Color.FromRgb(121, 100, 78), true);
-            if (node.Contains("camerarig"))
-                return Spec(0.3, 0.3, 0.3, Color.FromRgb(86, 194, 232), true);
-            if (node.Contains("desk") || node.Contains("table"))
-                return Spec(1.8, 0.74, 0.9, Color.FromRgb(125, 86, 58));
-            return Spec(0.5, 0.5, 0.5, Color.FromRgb(88, 98, 111));
-        }
-
-        private static ProxySpec Spec(double width, double height, double depth, Color color, bool centerAnchored = false)
-        {
-            return new ProxySpec
-            {
-                Size = new Size3D(width, height, depth),
-                Color = color,
-                CenterAnchored = centerAnchored
-            };
-        }
-
-        private sealed class ProxySpec
-        {
-            public Size3D Size;
-            public Color Color;
-            public bool CenterAnchored;
         }
 
         private void AddBox(Model3DGroup group, Transform3D transform, Point3D center, Size3D size,
@@ -837,7 +746,7 @@ namespace AIRoom.Shell.Editor
             {
                 Model = model,
                 Base = baseMaterial,
-                Selected = SelectedMaterial(),
+                Selected = tag is SceneInstance ? HoverMaterial(color, unlit) : SelectedMaterial(),
                 Hover = HoverMaterial(color, unlit),
                 Hidden = HiddenMaterial(),
                 Tag = tag
@@ -903,14 +812,12 @@ namespace AIRoom.Shell.Editor
             group.Children.Add(model);
         }
 
-        private void AddContactShadow(Transform3D transform, Size3D size)
+        private void AddContactShadow(Rect3D bounds)
         {
-            if (size.Y < 0.05 || size.X < 0.08 || size.Z < 0.08) return;
-            Point3D world = transform.Transform(new Point3D(0, 0, 0));
-            if (Math.Abs(world.Y) > .025) return;
-            var extents = transform.TransformBounds(new Rect3D(0, 0, 0, size.X, 0, size.Z));
-            double width = extents.SizeX * 1.65;
-            double depth = extents.SizeZ * 1.65;
+            if (Math.Abs(bounds.Y) > .025) return;
+            var world = new Point3D(bounds.X + bounds.SizeX / 2, bounds.Y, bounds.Z + bounds.SizeZ / 2);
+            double width = bounds.SizeX * 1.5;
+            double depth = bounds.SizeZ * 1.5;
             var brush = new RadialGradientBrush
             {
                 GradientStops = new GradientStopCollection
@@ -1001,7 +908,7 @@ namespace AIRoom.Shell.Editor
             object target = ResolvePivotTarget(_selected);
             Rect3D bounds;
             if (_selected != null && TryGetBounds(_selected, out bounds) && !bounds.IsEmpty)
-                AddWireBox(bounds, Color.FromRgb(110, 168, 254));
+                AddWireBox(bounds, Color.FromRgb(84, 227, 208));
 
             if (target == null) return;
             Point3D pivot;
@@ -1068,7 +975,7 @@ namespace AIRoom.Shell.Editor
                         if (anchor == null) continue;
                         Point3D position;
                         if (!ToPoint(anchor.Pos, out position)) continue;
-                        AddOverlayBox(position, new Size3D(0.16, 0.16, 0.16), null,
+                        AddOverlayBox(position, new Size3D(0.09, 0.09, 0.09), null,
                             Color.FromRgb(232, 198, 105), null);
                         if (position.Y > 0.01)
                             AddOverlayLine(new Point3D(position.X, 0.0, position.Z), position, 0.011,
@@ -1084,10 +991,10 @@ namespace AIRoom.Shell.Editor
                     if (camera == null) continue;
                     Point3D position;
                     if (!ToPoint(camera.Pos, out position)) continue;
-                    AddOverlayBox(position, new Size3D(0.2, 0.2, 0.2), null,
+                    AddOverlayBox(position, new Size3D(0.11, 0.085, 0.085), null,
                         Color.FromRgb(86, 194, 232), null);
                     Point3D lookAt;
-                    if (ToPoint(camera.LookAt, out lookAt))
+                    if (IsSelected(camera) && ToPoint(camera.LookAt, out lookAt))
                         AddOverlayLine(position, lookAt, 0.011, Color.FromRgb(64, 142, 174), null);
                 }
             }
@@ -1100,9 +1007,9 @@ namespace AIRoom.Shell.Editor
                     Point3D position;
                     if (!ToPoint(light.Pos, out position)) continue;
                     Color color = ParseColor(light.ColorSrgb, Color.FromRgb(255, 224, 168));
-                    AddOverlayBox(position, new Size3D(0.15, 0.15, 0.15), null, color, null);
+                    AddOverlayBox(position, new Size3D(0.085, 0.085, 0.085), null, color, null);
                     Point3D lookAt;
-                    if (ToPoint(light.LookAt, out lookAt))
+                    if (IsSelected(light) && ToPoint(light.LookAt, out lookAt))
                         AddOverlayLine(position, lookAt, 0.009, color, null);
                 }
             }
