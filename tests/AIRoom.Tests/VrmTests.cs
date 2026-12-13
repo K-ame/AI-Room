@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text;
 using AIRoom.Packaging;
 
@@ -105,6 +106,77 @@ namespace AIRoom.Tests
             Assert.Null(VrmLicenseReader.TryRead(Glb("{ \"extensions\": ")));
             string deep = "{ \"extensions\": " + new string('[', 300) + new string(']', 300) + " }";
             Assert.Null(VrmLicenseReader.TryRead(Glb(deep)));
+        }
+
+        [Spec("P-VRM-1", "Inspecting a VRM reads only the JSON and accepts in-range unique body bindings")]
+        public void ReadsOnlyMetadata()
+        {
+            byte[] bytes = Glb("""
+                { "nodes":[{},{},{},{}],"extensions":{"VRMC_vrm":{"specVersion":"1.0",
+                  "meta":{"name":"Body","authors":["A"]},"humanoid":{"humanBones":{
+                  "hips":{"node":0},"head":{"node":1},"leftHand":{"node":3},
+                  "rightHand":{"node":3},"leftFoot":{"node":5},"leftEye":{"node":0.5},
+                  "notABone":{"node":2}}}}}}
+                """);
+            int end = bytes.Length;
+            Array.Resize(ref bytes, end + 1024 * 1024);
+            WriteUInt32(bytes, 8, (uint)bytes.Length);
+            using var stream = new MemoryStream(bytes);
+            var info = VrmLicenseReader.Inspect(stream);
+            Assert.NotNull(info);
+            Assert.Equal("1.0", info.Format);
+            Assert.Equal("Body", info.License.Name);
+            Assert.Equal(3, info.Bones.Count);
+            Assert.Equal(3, info.Bones["leftHand"]);
+            Assert.True(info.MissingBodyBones.Contains("leftFoot"));
+            Assert.True(info.MissingBodyBones.Contains("rightHand"));
+            Assert.Equal((long)end, stream.Position);
+            stream.Position = 0;
+            Assert.Equal("Body", VrmLicenseReader.TryRead(stream).Name);
+            Assert.Equal((long)end, stream.Position);
+        }
+
+        [Spec("P-VRM-2", "Legacy humanoids use the array form and truncated or over-budget JSON is refused")]
+        public void LegacyAndBadHeaders()
+        {
+            byte[] bytes = Glb("""
+                {"nodes":[{},{}],"extensions":{"VRM":{"meta":{"title":"Old","author":"Painter"},
+                "humanoid":{"humanBones":[{"bone":"hips","node":0},{"bone":"head","node":1},
+                {"bone":"neck","node":-1},null]}}}}
+                """);
+            using var stream = new MemoryStream(bytes);
+            stream.Position = 1;
+            Assert.Null(VrmLicenseReader.Inspect(stream));
+            stream.Position = 0;
+            var info = VrmLicenseReader.Inspect(stream);
+            Assert.Equal("0.x", info.Format);
+            Assert.Equal("Painter", info.License.Authors.Single());
+            Assert.Equal(2, info.Bones.Count);
+            Assert.Null(info.License.AllowRedistribution);
+            WriteUInt32(bytes, 8, 1);
+            stream.Position = 0;
+            Assert.Null(VrmLicenseReader.Inspect(stream));
+            WriteUInt32(bytes, 8, (uint)bytes.Length + 1);
+            stream.Position = 0;
+            Assert.Null(VrmLicenseReader.Inspect(stream));
+            WriteUInt32(bytes, 8, uint.MaxValue);
+            WriteUInt32(bytes, 12, 0x7FFFFFF0);
+            stream.Position = 0;
+            Assert.Null(VrmLicenseReader.Inspect(stream));
+        }
+
+        [Spec("P-VRM-3", "Every included character is checked against the same rules as the package builder")]
+        public void CreditsAndDistribution()
+        {
+            var one = new ModelLicense { Name = "One", Path = "assets/one.vrm", AllowRedistribution = true };
+            var two = new ModelLicense { Name = "Two", Path = "assets/two.vrm", CreditNotation = "required", Authors = new() { "Artist" } };
+            var models = new[] { one, two };
+            var issues = PackageBuilder.ModelIssues(models, null);
+            Assert.True(issues.Any(i => i.Code == PackageIssueCodes.RedistributionForbidden && i.Path == two.Path));
+            Assert.True(issues.Any(i => i.Code == PackageIssueCodes.CreditsMissing));
+            Assert.Equal(1, PackageBuilder.ModelIssues(models, "Artist").Count);
+            two.AllowRedistribution = true;
+            Assert.Equal(0, PackageBuilder.ModelIssues(models, "Two").Count);
         }
 
         [Spec("P-17", "the JSON chunk is read from a stream and padding is tolerated")]

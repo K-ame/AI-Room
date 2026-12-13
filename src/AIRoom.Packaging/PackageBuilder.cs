@@ -300,8 +300,18 @@ namespace AIRoom.Packaging
 
         private static void CheckModelLicenses(PackageManifest manifest, SortedDictionary<string, string> files)
         {
+            if (manifest.Models == null || manifest.Models.Count == 0) return;
+            string credits = files.TryGetValue(CreditsPath, out string path) ? File.ReadAllText(path) : null;
+            var issues = ModelIssues(manifest.Models, credits);
+            if (issues.Count > 0)
+                throw new PackageBuildException("export blocked: " + issues[0].Message, issues);
+        }
+
+        /// <summary>Preflight the same models that will ship, including characters not currently displayed.</summary>
+        public static IReadOnlyList<PackageIssue> ModelIssues(IEnumerable<ModelLicense> models, string credits)
+        {
             var issues = new List<PackageIssue>();
-            var models = manifest.Models ?? new List<ModelLicense>();
+            if (models == null) return issues;
             foreach (var model in models)
             {
                 if (model == null) continue;
@@ -314,7 +324,7 @@ namespace AIRoom.Packaging
                     });
 
                 if (string.Equals(model.CreditNotation, "required", StringComparison.OrdinalIgnoreCase) &&
-                    !HasCredits(model, files))
+                    !HasCredits(model, credits))
                     issues.Add(new PackageIssue
                     {
                         Code = PackageIssueCodes.CreditsMissing,
@@ -323,15 +333,12 @@ namespace AIRoom.Packaging
                     });
             }
 
-            if (issues.Count > 0)
-                throw new PackageBuildException("export blocked: " + issues[0].Message, issues);
+            return issues;
         }
 
-        private static bool HasCredits(ModelLicense model, SortedDictionary<string, string> files)
+        private static bool HasCredits(ModelLicense model, string text)
         {
-            string creditsPath;
-            if (!files.TryGetValue(CreditsPath, out creditsPath)) return false;
-            string text = File.ReadAllText(creditsPath);
+            if (string.IsNullOrEmpty(text)) return false;
             if (!string.IsNullOrEmpty(model.Name) && text.IndexOf(model.Name, StringComparison.Ordinal) >= 0) return true;
             if (model.Authors != null)
                 foreach (var author in model.Authors)

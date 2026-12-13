@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 
 namespace AIRoom.Packaging
@@ -29,10 +30,42 @@ namespace AIRoom.Packaging
             uint chunkLength = ReadUInt32(bytes, 12);
             uint chunkType = ReadUInt32(bytes, 16);
             if (chunkType != JsonChunkType) return false;
-            if (totalLength > bytes.Length || chunkLength > totalLength - HeaderBytes) return false;
+            if (totalLength < HeaderBytes || totalLength > bytes.Length || chunkLength > totalLength - HeaderBytes) return false;
             if ((long)HeaderBytes + chunkLength > bytes.Length) return false;
 
             json = Encoding.UTF8.GetString(bytes, HeaderBytes, (int)chunkLength);
+            return true;
+        }
+
+        /// <summary>Read just the first chunk, bounding allocations even for non-seekable input.</summary>
+        public static bool TryExtract(Stream stream, out string json)
+        {
+            json = null;
+            if (stream == null || !stream.CanRead) return false;
+            const int maxJsonBytes = 16 * 1024 * 1024;
+            long available = stream.CanSeek ? stream.Length - stream.Position : long.MaxValue;
+            var header = new byte[HeaderBytes];
+            if (!ReadExactly(stream, header) || !HasGlbMagic(header) || ReadUInt32(header, 4) != 2 ||
+                ReadUInt32(header, 16) != JsonChunkType) return false;
+            uint totalLength = ReadUInt32(header, 8);
+            uint chunkLength = ReadUInt32(header, 12);
+            if (totalLength < HeaderBytes || totalLength > available ||
+                chunkLength > totalLength - HeaderBytes || chunkLength > maxJsonBytes) return false;
+            var bytes = new byte[chunkLength];
+            if (!ReadExactly(stream, bytes)) return false;
+            json = new UTF8Encoding(false, true).GetString(bytes);
+            return true;
+        }
+
+        private static bool ReadExactly(Stream stream, byte[] bytes)
+        {
+            int offset = 0;
+            while (offset < bytes.Length)
+            {
+                int count = stream.Read(bytes, offset, bytes.Length - offset);
+                if (count == 0) return false;
+                offset += count;
+            }
             return true;
         }
 
