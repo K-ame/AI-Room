@@ -46,4 +46,16 @@ Use `editor_asset` (CLI action `asset`) with the imported project-relative `asse
 
 The static layout reader handles GLB 2.0 and embedded base64 glTF triangle meshes up to 32 MiB per file, 250,000 distinct positions and 500,000 placed triangles per asset. It reads base colour factors. It does not fetch external buffers or apply textures, skins, morph animation or runtime shading. Sparse and compressed geometry can require a separate preview mesh.
 
+### Creating models without a staging directory
+
+`editor_model` (CLI action `model`) takes a revision, a new GLB file name such as `probe.glb` and one to 128 named parts. Each part takes a unique ASCII id, a shape (`box`, `cylinder` or `sphere`), a full XYZ size in metres and an sRGB colour. Optional `center` and `rot_euler_deg` are local to the model. Cylinders point up the Y axis. The geometry includes normals and a base material.
+
+```json
+{"asset":"probe.glb","revision":"<latest revision>","parts":[
+  {"name":"sample","shape":"cylinder","size":[0.1,0.16,0.1],"center":[0,0.08,0],"color":"#CB8651"}
+]}
+```
+
+The result is the project-relative path `assets/probe.glb`. Read the updated revision before placing it via `add_instance`. Omit the instance's node for the whole model or select a part by name. Creation follows the import rules, including no overwrite and no document undo for asset files. To keep the project untouched by a trial, use a scratch project.
+
 Standard streams are UTF-8. The client running the server chooses the model. No model credentials are read by the editor protocol.

@@ -23,7 +23,8 @@ namespace AIRoom.Tests
             var tools = await Rpc.Call(server, Rpc.Modern(2, "tools/list"));
             var names = tools["result"]["tools"].AsArray().Select(t => (string)t["name"]).ToList();
             Assert.True(names.Contains("editor_create") && names.Contains("editor_capture") &&
-                names.Contains("editor_apply") && names.Contains("editor_export") && names.Contains("editor_asset"));
+                names.Contains("editor_apply") && names.Contains("editor_export") && names.Contains("editor_asset") &&
+                names.Contains("editor_model"));
             Assert.True(names.All(name => name.StartsWith("editor_", StringComparison.Ordinal)));
             var unknown = await Rpc.Call(server, Rpc.Modern(3, "tools/call", """{"name":"room_plan"}"""));
             Assert.Equal(-32602, (int)unknown["error"]["code"]);

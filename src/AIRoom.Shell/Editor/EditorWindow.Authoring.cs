@@ -121,6 +121,8 @@ namespace AIRoom.Shell.Editor
                     return new { command.Asset, command.Node, model.Issue, model.Nodes, Bounds = model.Bounds(command.Node) };
                 case "import":
                     return ImportFromInbox(command.Asset);
+                case "model":
+                    return CreateModel(command.Asset, command.Parts);
                 case "save":
                 case "export":
                     if (_document.IsDirty)
@@ -151,6 +153,23 @@ namespace AIRoom.Shell.Editor
             return folder;
         }
 
+        private object CreateModel(string name, ModelPart[] parts)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !ScenePaths.IsSafeModel("assets/" + name) ||
+                !string.Equals(Path.GetExtension(name), ".glb", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Use one new .glb file name.");
+            var bytes = ModelBuilder.Build(parts);
+            var path = Path.Combine(AuthorFolder("generated"), Guid.NewGuid().ToString("N") + ".glb");
+            var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            try
+            {
+                using (output) output.Write(bytes);
+                return ImportForAuthor(path, name);
+            }
+            finally { File.Delete(path); }
+        }
+
         private object ImportFromInbox(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) ||
@@ -159,6 +178,11 @@ namespace AIRoom.Shell.Editor
             string source = Path.Combine(AuthorFolder("inbox"), name);
             if (!File.Exists(source) || (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentException("The inbox asset must be a regular file.");
+            return ImportForAuthor(source, name);
+        }
+
+        private object ImportForAuthor(string source, string name)
+        {
             string relative = _project.ImportAsset(source, name, false);
             _project.ReloadAssets();
             BuildAssetTiles();

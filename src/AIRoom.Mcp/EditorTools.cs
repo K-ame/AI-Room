@@ -38,6 +38,7 @@ namespace AIRoom.Mcp
             ["validate"] = ("Check references, assets, interactions and scene constraints in the current document.", Array.Empty<string>()),
             ["rehearse"] = ("Run work, rest, look or drink in a private snapshot. Use sample_ms for arm and prop motion. Optional rig lengths are in metres. Inspect before.targets for unavailable actions.", new[] { "verb?", "target?", "rig?", "sample_ms?" }),
             ["import"] = ("Import one .glb, .gltf, .vrm, .ogg or .wav file staged in .airoom-editor/inbox. Use only its file name.", new[] { "revision", "asset" }),
+            ["model"] = ("Create a new .glb from named solids. Use a file name only. Center and full size are model-local XYZ metres. Rotations use Y then X then Z in degrees. Place the returned asset with add_instance.", new[] { "revision", "asset", "parts" }),
             ["undo"] = ("Undo one edit batch.", new[] { "revision" }),
             ["redo"] = ("Redo one edit batch.", new[] { "revision" }),
             ["save"] = ("Save the open project to disk.", new[] { "revision" }),
@@ -59,6 +60,19 @@ namespace AIRoom.Mcp
                     properties[name] = name switch
                     {
                         "dry_run" or "focus" => new JsonObject { ["type"] = "boolean" },
+                        "parts" => JsonNode.Parse("""
+                            {"type":"array","minItems":1,"maxItems":128,"items":{
+                              "type":"object","required":["name","shape","size","color"],"additionalProperties":false,
+                              "properties":{
+                                "name":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},
+                                "shape":{"type":"string","enum":["box","cylinder","sphere"]},
+                                "color":{"type":"string","pattern":"^#[A-Fa-f0-9]{6}$"},
+                                "center":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","minimum":-10000,"maximum":10000}},
+                                "size":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","exclusiveMinimum":0,"maximum":10000}},
+                                "rot_euler_deg":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number","minimum":-10000,"maximum":10000}}
+                              }
+                            }}
+                            """),
                         "sample_ms" => new JsonObject { ["type"] = "integer", ["minimum"] = 20, ["maximum"] = 1000 },
                         "rig" => JsonNode.Parse("""
                             {"type":"object","properties":{

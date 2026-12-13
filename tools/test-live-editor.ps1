@@ -22,7 +22,7 @@ function Invoke-EditorCommand([string] $Action, [hashtable] $Body = @{}, [string
     $inputPath = Join-Path $root 'request.json'
     [IO.File]::WriteAllText($inputPath, ($Body | ConvertTo-Json -Depth 30 -Compress), $utf8)
     $argsList = @('live', '--project', $project, $Action, '--request', $inputPath)
-    if ($Action -in @('apply', 'undo', 'redo', 'save', 'close', 'import', 'export') -and !$Body.ContainsKey('revision')) {
+    if ($Action -in @('apply', 'undo', 'redo', 'save', 'close', 'import', 'model', 'export') -and !$Body.ContainsKey('revision')) {
         $argsList += @('--revision', $script:revision)
     }
     $json = & $cli @argsList
@@ -91,6 +91,16 @@ try {
     $null = Invoke-EditorCommand import @{asset = '../alternate.gltf'} 'invalid_argument'
     $import = Invoke-EditorCommand import @{asset = 'alternate.gltf'}
     Assert-EditorResult ($import.result.asset -eq 'assets/alternate.gltf') 'asset import'
+    $solid = @{name='part'; shape='box'; size=@(1,2,3); color='#53dbbc'}
+    $null = Invoke-EditorCommand model @{asset='../outside.glb'; parts=@($solid)} 'invalid_argument'
+    $null = Invoke-EditorCommand model @{asset='shape.glb'; parts=@($solid); revision=$initial} 'stale_revision'
+    $priorRevision = $script:revision
+    $created = Invoke-EditorCommand model @{asset='shape.glb'; parts=@($solid)}
+    Assert-EditorResult ($created.result.asset -eq 'assets/shape.glb' -and $priorRevision -ne $created.revision) 'new model'
+    $null = Invoke-EditorCommand model @{asset='shape.glb'; parts=@($solid)} 'io_error'
+    $built = Invoke-EditorCommand asset @{asset='assets/shape.glb'; node='part'}
+    Assert-EditorResult ($built.result.nodes[0].triangles -eq 12 -and $built.result.bounds.max[1] -eq 1) 'GLB geometry'
+    if ($Artifacts) { Copy-Item -LiteralPath (Join-Path $project 'assets/shape.glb') -Destination (Join-Path $Artifacts 'shape.glb') }
     # Put one real mesh at the camera target in this disposable copy. Verify geometry, not just PNG encoding.
     $positions = [single[]]@(0,0,0, 0.5,0,0, 0,0.5,0)
     $bytes = [byte[]]::new(36)

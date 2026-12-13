@@ -298,6 +298,8 @@ namespace AIRoom.Shell.Editor
 
             string assetsRoot = Path.GetFullPath(AssetsDirectory);
             System.IO.Directory.CreateDirectory(AssetsDirectory);
+            if ((File.GetAttributes(assetsRoot) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Linked asset directories are not supported.");
             if (!IsInside(assetsRoot, target))
                 throw new InvalidDataException("Asset path escapes the project: " + name);
 
@@ -315,14 +317,16 @@ namespace AIRoom.Shell.Editor
             }
 
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if ((File.GetAttributes(Path.GetDirectoryName(target)) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Linked asset directories are not supported.");
             if (File.Exists(target) && !overwrite)
                 throw new IOException("Asset already exists: " + name);
 
             string temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.Copy(source, temporary, true);
-                File.Move(temporary, target, true);
+                File.Copy(source, temporary, false);
+                File.Move(temporary, target, overwrite);
             }
             finally
             {

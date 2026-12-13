@@ -18,6 +18,7 @@ public sealed class EditorCommand
     public bool Focus { get; set; }
     public string Camera { get; set; }
     public string Asset { get; set; }
+    public ModelPart[] Parts { get; set; }
     public string Node { get; set; }
     public string Op { get; set; }
     public string Verb { get; set; }
@@ -94,6 +95,7 @@ public sealed class LiveEditor
                 case "redo":
                 case "save":
                 case "import":
+                case "model":
                 case "export":
                 case "close":
                     if (!string.Equals(request.Revision, Revision, StringComparison.Ordinal))
@@ -132,6 +134,7 @@ public sealed class LiveEditor
         }
         catch (JsonException ex) { return Reply(error: "invalid_request", message: ex.Message); }
         catch (ArgumentException ex) { return Reply(error: "invalid_argument", message: ex.Message); }
+        catch (InvalidDataException ex) { return Reply(error: "invalid_data", message: ex.Message); }
         catch (InvalidOperationException ex) { return Reply(error: "operation_failed", message: ex.Message); }
         catch (IOException ex) { return Reply(error: "io_error", message: ex.Message); }
         catch (UnauthorizedAccessException ex) { return Reply(error: "access_denied", message: ex.Message); }
