@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using AIRoom.Packaging;
 using System.Text.Json.Nodes;
 using AIRoom.Editing;
 using AIRoom.Editing.Commands;
@@ -78,6 +80,44 @@ namespace AIRoom.Tests
             doc.Execute(new SetVisible("mouse_01", false));
             Assert.False((bool)live.Execute(new JsonObject { ["action"] = "save", ["revision"] = revision })["ok"]);
             Assert.Equal(0, calls);
+        }
+
+        [Spec("E-AVATAR-05", "Avatar reads are safe without a revision and writes cannot race the human editor")]
+        public void Avatars()
+        {
+            var doc = Open();
+            int writes = 0;
+            var avatars = new AvatarInventory("assets/a.vrm", new List<AvatarEntry>());
+            var live = new LiveEditor(doc, surface: cmd =>
+            {
+                if (cmd.Action == "export")
+                    throw new PackageBuildException("blocked", new[] { new PackageIssue { Code = PackageIssueCodes.CreditsMissing } });
+                writes++;
+                doc.UpdateAssets(new[] { "assets/a.vrm", "assets/b.vrm" });
+                return avatars;
+            }, avatars: () => avatars);
+            foreach (var action in new[] { "validate", "inspect" })
+            {
+                var reply = live.Execute(new JsonObject { ["action"] = action });
+                Assert.Equal("assets/a.vrm", (string)reply["result"]["avatars"]["active"]);
+            }
+            var list = live.Execute(new JsonObject { ["action"] = "avatar" });
+            Assert.Equal("assets/a.vrm", (string)list["result"]["active"]);
+            Assert.Equal(0, writes);
+
+            foreach (var action in new[] { "avatar", "credits" })
+            {
+                var request = new JsonObject { ["action"] = action, ["asset"] = "assets/b.vrm" };
+                Assert.Equal("stale_revision", (string)live.Execute(request)["error"]);
+                request["revision"] = live.Revision;
+                Assert.True((bool)live.Execute(request)["ok"]);
+                Assert.Equal("stale_revision", (string)live.Execute(request)["error"]);
+            }
+            Assert.Equal(2, writes);
+            Assert.False(doc.IsDirty);
+            var failure = live.Execute(new JsonObject { ["action"] = "export", ["revision"] = live.Revision });
+            Assert.Equal("export_blocked", (string)failure["error"]);
+            Assert.Equal("credits_missing", (string)failure["result"]["issues"][0]["code"]);
         }
 
         [Spec("E-LIVE-08", "a rehearsal reports actual effects without consuming the editor's initial state")]

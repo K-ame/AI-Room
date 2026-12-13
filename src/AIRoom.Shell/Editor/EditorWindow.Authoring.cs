@@ -65,7 +65,7 @@ namespace AIRoom.Shell.Editor
             if (_document == null || _loadFailed || _authorPipe != null) return;
             try
             {
-                var live = new LiveEditor(_document, () => _selectionKey, SurfaceCommand);
+                var live = new LiveEditor(_document, () => _selectionKey, SurfaceCommand, _project.Avatars.Inspect);
                 _authorPipe = new EditorPipe(_project.Directory, (request, ct) =>
                     Dispatcher.InvokeAsync(() =>
                     {
@@ -114,7 +114,11 @@ namespace AIRoom.Shell.Editor
                     return new { Selected = _selectionKey };
                 case "capture":
                     return CaptureLayout(command.Camera);
+                case "avatar":
+                case "credits":
+                    return ChangeAvatar(command.Asset, command.Action == "credits");
                 case "asset":
+                    if (EditorProject.IsVrm(command.Asset)) return _project.Avatars.Inspect().Get(command.Asset);
                     if (!ScenePaths.IsSafeModel(command.Asset) || !_project.Assets.Contains(command.Asset))
                         throw new ArgumentException("Use a model path from the current project inventory.");
                     var model = Models.Get(command.Asset);
@@ -189,7 +193,22 @@ namespace AIRoom.Shell.Editor
             _clipsScanned = false;
             RefreshDocumentAssets();
             if (_bottomTab == "audio") RefreshAudioPanel();
-            return new { Asset = relative };
+            return new
+            {
+                Asset = relative,
+                Avatar = EditorProject.IsVrm(relative) ? _project.Avatars.Inspect().Get(relative) : null
+            };
+        }
+
+        private AvatarInventory ChangeAvatar(string asset, bool credit)
+        {
+            bool changed = credit ? _project.Avatars.Credit(asset) : _project.SelectAvatar(asset);
+            if (changed)
+            {
+                _project.ReloadAssets();
+                RefreshDocumentAssets();
+            }
+            return _project.Avatars.Inspect();
         }
 
         private object CaptureLayout(string cameraId)
@@ -234,6 +253,8 @@ namespace AIRoom.Shell.Editor
 
         private void BuildEditorPackage(string path)
         {
+            var issues = _project.Avatars.Inspect().Models.SelectMany(model => model.Issues).ToList();
+            if (issues.Count != 0) throw new PackageBuildException(issues[0].Message, issues);
             var builder = new PackageBuilder(new ShellJsonCodec());
             var generated = new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {

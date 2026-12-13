@@ -12,7 +12,7 @@ The resident and the authoring assistant have different authorities. The residen
 
 ## Live commands
 
-Every response names the open session revision, dirty bit, undo and redo availability and selection key. Inspect reads the in-memory room, scene, asset inventory and validation. Catalog returns the same operation vocabulary as the offline CLI. Apply, undo, redo, import, save, export and close require the current revision. Apply takes an edit plan with up to 512 operations. Dry runs never mutate history. Stale writers must inspect again. Select and capture address the editor surface. Closing with unsaved work is refused.
+Every response names the open session revision, dirty bit, undo and redo availability and selection key. Inspect reads the in-memory room, scene, asset inventory and validation. Catalog returns the same operation vocabulary as the offline CLI. Apply, undo, redo, import, model creation, avatar changes, credits, save, export and close require the current revision. Apply takes an edit plan with up to 512 operations. Dry runs never mutate history. Stale writers must inspect again. Select and capture address the editor surface. Closing with unsaved work is refused.
 
 Rehearse runs a private snapshot through World using a manual clock, returning the actual allowable targets, contact checkpoints and outcome. Omit the verb and target for automatic selection or name a specific activity or prop. No effect can reach the editor's initial state.
 
@@ -46,7 +46,19 @@ Use `editor_asset` (CLI action `asset`) with the imported project-relative `asse
 
 The static layout reader handles GLB 2.0 and embedded base64 glTF triangle meshes up to 32 MiB per file, 250,000 distinct positions and 500,000 placed triangles per asset. It reads base colour factors. It does not fetch external buffers or apply textures, skins, morph animation or runtime shading. Sparse and compressed geometry can require a separate preview mesh.
 
-### Creating models without a staging directory
+### Importing and selecting a character
+
+Import a VRM 0.x or 1.0 file using `editor_import`. The importer reads the GLB JSON header (up to 16 MiB) before committing the binary and metadata. Use `editor_avatar {}` or the `result.avatars` field of inspect or validate to read all registered models and the active path. `editor_asset` on a VRM returns the recorded license, the source header, unique in-range human bone bindings and missing body points. These diagnostics do not test mesh decoding or runtime skinning.
+
+```json
+{"asset":"assets/actor.vrm","revision":"<current>"}
+```
+
+Pass this request to `editor_avatar` to select a character. The editor moves that entry to the front of the manifest, matching playback order. The first available model is used, with `assets/avatar.vrm` as the legacy fallback. Selection survives reopening the project. It does not create a scene instance.
+
+Check `avatars.has_issues` and each model's `issues` before exporting. All included models are checked, even inactive ones. If a required attribution is missing, pass the same fields with the latest revision to `editor_credits` to append the recorded name and authors to `CREDITS.md`. This preserves existing attribution and never changes permissions. An absent or false redistribution flag still blocks distribution. Package rejections include `error: "export_blocked"` and `result.issues`. File operations persist immediately outside document undo. The equivalent live CLI actions are `avatar`, `asset` and `credits`.
+
+### Creating placeholders without a staging directory
 
 `editor_model` (CLI action `model`) takes a revision, a new GLB file name such as `probe.glb` and one to 128 named parts. Each part takes a unique ASCII id, a shape (`box`, `cylinder` or `sphere`), a full XYZ size in metres and an sRGB colour. Optional `center` and `rot_euler_deg` are local to the model. Cylinders point up the Y axis. The geometry includes normals and a base material.
 

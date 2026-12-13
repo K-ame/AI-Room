@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using AIRoom.Core;
 using AIRoom.Editing;
 using AIRoom.Editing.Authoring;
+using AIRoom.Packaging;
 
 namespace AIRoom.Workbench;
 
@@ -33,14 +34,17 @@ public sealed class LiveEditor
     private readonly ProjectDocument _document;
     private readonly Func<string> _selection;
     private readonly Func<EditorCommand, object> _surface;
+    private readonly Func<AvatarInventory> _avatars;
     private readonly string _session = Guid.NewGuid().ToString("N");
     public string Revision => _session + "-" + _document.Revision;
 
-    public LiveEditor(ProjectDocument document, Func<string> selection = null, Func<EditorCommand, object> surface = null)
+    public LiveEditor(ProjectDocument document, Func<string> selection = null, Func<EditorCommand, object> surface = null,
+        Func<AvatarInventory> avatars = null)
     {
         _document = document;
         _selection = selection;
         _surface = surface;
+        _avatars = avatars;
     }
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -75,12 +79,19 @@ public sealed class LiveEditor
                     return Reply(new
                     {
                         _document.Room, _document.Scene, Assets = _document.AvailableAssets,
-                        Validation = _document.Validate()
+                        Validation = _document.Validate(), Avatars = _avatars?.Invoke()
                     });
                 case "catalog":
                     return Reply(EditorCatalog.Describe(request.Op));
                 case "validate":
-                    return Reply(_document.Validate());
+                    var validation = _document.Validate();
+                    return Reply(new
+                    {
+                        validation.RoomProblems, validation.RoomWarnings, validation.SceneIssues, validation.HasErrors,
+                        Avatars = _avatars?.Invoke()
+                    });
+                case "avatar" when request.Asset == null:
+                    return _avatars == null ? Reply(error: "surface_unavailable") : Reply(_avatars());
                 case "rehearse":
                     var report = Rehearsal.Run(_document.Snapshot(), request.Verb, request.Target, request.Rig, request.SampleMs);
                     return report.Choice == null
@@ -94,6 +105,8 @@ public sealed class LiveEditor
                 case "undo":
                 case "redo":
                 case "save":
+                case "avatar":
+                case "credits":
                 case "import":
                 case "model":
                 case "export":
@@ -132,6 +145,7 @@ public sealed class LiveEditor
                     return Reply(_surface(request));
             }
         }
+        catch (PackageBuildException ex) { return Reply(new { ex.Issues }, "export_blocked", ex.Message); }
         catch (JsonException ex) { return Reply(error: "invalid_request", message: ex.Message); }
         catch (ArgumentException ex) { return Reply(error: "invalid_argument", message: ex.Message); }
         catch (InvalidDataException ex) { return Reply(error: "invalid_data", message: ex.Message); }
