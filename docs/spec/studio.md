@@ -17,6 +17,8 @@ The observation lists targets, labels and per-prop availability. The legacy fill
 
 ## Seated interaction
 
+The motion clock reserves gaze for a look. Drinking also reserves the right hand and support, which pauses the goal clock. Body sampling returns world-space shoulder, elbow, wrist and prop grip in metres. The motion emits contact events. Only World may transfer possession or commit a state change. A cancelled carry starts recovery at the current pose and retraces the traversed path.
+
 The body uses the seat's yaw or faces the authored target object's scene origin on the horizontal plane. The fallback when neither is defined is -Z. Parent scale, Y then X then Z rotation, translation and ancestor visibility are resolved in the same order as in the editor. Hidden targets disappear from the activity list. A hidden start seat is invalid.
 
 Each eligible drink target exposes `reach` in world metres. Compare `distance_m` with the safe interval from `min_reach_m` to `max_reach_m`. The entire reach, lift and sip path must also be feasible. When present, `suggested_world_delta` is a tested displacement at constant support height. Convert it to the parent frame before editing a child placement. It checks reach only. The author still needs to verify support and clearance.

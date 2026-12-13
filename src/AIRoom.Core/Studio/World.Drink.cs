@@ -23,8 +23,8 @@ namespace AIRoom.Core
         {
             if (_studio.Holder == "hand")
             {
-                _studio.Action.Phase = "recover";
-                _studio.Action.NextAt = _cursor.AddMilliseconds(800);
+                _studio.Motion.Recover(_cursor);
+                _studio.Motion.Describe(_studio.Action);
                 _studio.Action.Outcome = reason;
                 BumpRevision();
             }
@@ -33,28 +33,31 @@ namespace AIRoom.Core
 
         private void AdvanceOverlay(StudioAction action, List<Action> notes)
         {
-            switch (action.Phase)
+            switch (_studio.Motion.Advance())
             {
-                case "look":
-                case "settle":
+                case StudioContact.Finished:
                     EndOverlay("completed", notes);
                     return;
-                case "recover":
+                case StudioContact.Recovered:
                     _studio.Holder = "desk";
                     EndOverlay(action.Outcome, notes);
                     return;
-                case "reach":
-                    if (_studio.Holder != "desk" || StudioFill(action.Target) != "half" || !_studio.Bindings.Drinks[action.Target].HasGrip())
+                case StudioContact.MissedGrip:
+                    EndOverlay("miss_grip", notes);
+                    return;
+                case StudioContact.Gripped:
+                    if (_studio.Holder != "desk" || StudioFill(action.Target) != "half")
                     {
                         EndOverlay("miss_grip", notes);
                         return;
                     }
                     _studio.Holder = "hand";
-                    action.Phase = "lift";
-                    action.NextAt = action.StartedAt.AddMilliseconds(1800);
                     break;
-                case "lift":
-                    if (_studio.Holder != "hand" || StudioFill(action.Target) != "half" || !_studio.Bindings.Drinks[action.Target].AtMouth())
+                case StudioContact.MissedRim:
+                    CancelOverlay("miss_lip", notes);
+                    return;
+                case StudioContact.RimAtMouth:
+                    if (_studio.Holder != "hand" || StudioFill(action.Target) != "half")
                     {
                         CancelOverlay("miss_lip", notes);
                         return;
@@ -64,17 +67,14 @@ namespace AIRoom.Core
                     _objectStates[action.Target]["fill"] = "empty";
                     _log.Add(_cursor, "auto", _text.DrankWater);
                     NotifyObjectStateChanged(notes, action.Target, "fill", "empty");
-                    action.Phase = "sip";
-                    action.NextAt = action.StartedAt.AddMilliseconds(3200);
                     break;
-                case "sip":
+                case StudioContact.Released:
                     _studio.Holder = "desk";
-                    action.Phase = "settle";
-                    action.NextAt = action.StartedAt.AddMilliseconds(4000);
                     break;
                 default:
                     throw new InvalidOperationException("Invalid studio action phase.");
             }
+            _studio.Motion.Describe(action);
             BumpRevision();
         }
     }

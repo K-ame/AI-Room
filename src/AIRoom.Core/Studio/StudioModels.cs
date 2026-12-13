@@ -99,6 +99,14 @@ namespace AIRoom.Core
         public StudioReceipt Receipt { get; set; }
     }
 
+    public sealed class StudioArmPose
+    {
+        public float[] Shoulder { get; set; }
+        public float[] Elbow { get; set; }
+        public float[] Wrist { get; set; }
+        public float[] PropGrip { get; set; }
+    }
+
     public sealed class StudioObservation
     {
         public string SessionId { get; set; }
@@ -108,6 +116,8 @@ namespace AIRoom.Core
         public StudioGoal Goal { get; set; }
         public StudioAction Action { get; set; }
         public StudioAction LastAction { get; set; }
+        public StudioArmPose Arm { get; set; }
+        public string[] Reservations { get; set; }
         public string Gaze { get; set; }
         public string Holder { get; set; }
         public string Fill { get; set; }

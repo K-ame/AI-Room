@@ -18,6 +18,11 @@ namespace AIRoom.Core
         private float Max => _upper + _lower - Margin;
         private float Min => Math.Abs(_upper - _lower) + Margin;
         public bool Reachable => _failure == null;
+        public Vector3 Rest => _rest;
+        public Vector3 Grip => _grip;
+        public Vector3 Lifted => _grip + LiftOffset;
+        public Vector3 Mouth => _mouth;
+        private static readonly Vector3 LiftOffset = Vector3.UnitY * .12f;
 
         public StudioReach(Vector3 grip, float[] seat, Vector3 forward, StudioRig rig)
         {
@@ -58,7 +63,7 @@ namespace AIRoom.Core
             if (distance > Max) return "too_far";
             if (distance < Min) return "too_close";
             if (!CanTraverse(_rest, grip)) return "approach_path";
-            var lifted = grip + Vector3.UnitY * .12f;
+            var lifted = grip + LiftOffset;
             if (!CanTraverse(grip, lifted)) return "lift_path";
             return CanTraverse(lifted, _mouth) ? null : "sip_path";
         }
@@ -90,21 +95,32 @@ namespace AIRoom.Core
 
         // Solve the two links in the elbow pole plane. Check the end point after
         // calibration rather than snapping a prop to a requested hand position.
-        private bool Contact(Vector3 target, float error, float tolerance)
+        private Vector3 Wrist(Vector3 target, out Vector3 elbow)
         {
-            if (!Reachable) return false;
             var arm = target - _shoulder;
             float d = arm.Length();
             var forward = arm / d;
             var normal = Vector3.Cross(forward, _pole);
-            if (normal.LengthSquared() < 1e-10f) return false;
+            if (normal.LengthSquared() < 1e-10f) normal = Vector3.Cross(forward, Vector3.UnitY);
             var side = Vector3.Normalize(Vector3.Cross(normal, forward));
             float along = (_upper * _upper - _lower * _lower + d * d) / (2f * d);
             float height = (float)Math.Sqrt(Math.Max(0f, _upper * _upper - along * along));
-            var elbow = _shoulder + forward * along + side * height;
-            var wrist = elbow + Vector3.Normalize(target - elbow) * _lower;
-            return Vector3.Distance(wrist + Vector3.UnitY * error, target) <= tolerance + 1e-6f;
+            elbow = _shoulder + forward * along + side * height;
+            return elbow + Vector3.Normalize(target - elbow) * _lower;
         }
+
+        public StudioArmPose Solve(Vector3 point, bool held)
+        {
+            var wrist = Wrist(point, out var elbow);
+            return new StudioArmPose
+            {
+                Shoulder = Components(_shoulder), Elbow = Components(elbow),
+                Wrist = Components(wrist), PropGrip = Components(held ? wrist : _grip)
+            };
+        }
+
+        private bool Contact(Vector3 target, float error, float tolerance) =>
+            Reachable && Vector3.Distance(Wrist(target, out _) + Vector3.UnitY * error, target) <= tolerance + 1e-6f;
 
         public bool HasGrip() => Contact(_grip, _gripError, .01f);
         public bool AtMouth() => Contact(_mouth, _rimError, .015f);

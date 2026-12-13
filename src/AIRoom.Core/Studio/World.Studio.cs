@@ -17,7 +17,8 @@ namespace AIRoom.Core
             public StudioBindings Bindings;
             public string GoalTarget;
             public string Holder = "desk";
-            public bool Paused => Action?.Verb == "drink";
+            public StudioMotion Motion;
+            public bool Paused => Motion?.ReservesHand == true;
             public long NextId = 1;
             public readonly Queue<StudioReplay> History = new Queue<StudioReplay>();
         }
@@ -67,6 +68,8 @@ namespace AIRoom.Core
             {
                 SessionId = s.SessionId, Revision = _revision, NextRequestId = s.NextId, At = _cursor,
                 Gaze = _self.Gaze, Action = s.Action?.Copy(), LastAction = s.LastAction?.Copy(),
+                Arm = s.Motion?.Sample(_cursor, s.Holder == "hand"),
+                Reservations = s.Motion?.Reservations ?? Array.Empty<string>(),
                 Holder = s.Holder, Fill = StudioFill(s.Bindings.OnlyCup), DrinkStatus = DrinkStatus(s.Bindings.OnlyCup),
                 Targets = DescribeTargets(),
                 Recent = _log.Recent(_config.RecentLogCount, _cursor)
@@ -218,12 +221,13 @@ namespace AIRoom.Core
 
         private void StartOverlay(StudioChoice choice, string id, List<Action> notes)
         {
+            _studio.Motion = choice.Verb == "look" ? StudioMotion.Look(_cursor)
+                : StudioMotion.Drink(_cursor, _studio.Bindings.Drinks[choice.Target]);
             _studio.Action = new StudioAction
             {
-                Id = id, Verb = choice.Verb, Target = choice.Target,
-                Phase = choice.Verb == "look" ? "look" : "reach", StartedAt = _cursor,
-                NextAt = _cursor.AddMilliseconds(choice.Verb == "look" ? 3000 : 600)
+                Id = id, Verb = choice.Verb, Target = choice.Target, StartedAt = _cursor
             };
+            _studio.Motion.Describe(_studio.Action);
             _self.Gaze = choice.Target;
             NotifyGazeChanged(notes, _self.Gaze);
         }
@@ -236,6 +240,7 @@ namespace AIRoom.Core
             action.NextAt = _cursor;
             _studio.LastAction = action;
             _studio.Action = null;
+            _studio.Motion = null;
             _self.Gaze = _current.Segment.Gaze;
             NotifyGazeChanged(notes, _self.Gaze);
             BumpRevision();

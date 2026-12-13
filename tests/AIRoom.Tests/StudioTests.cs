@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json;
 using AIRoom.Core;
 using AIRoom.Host;
@@ -436,6 +437,57 @@ namespace AIRoom.Tests
                     if (can) reached++;
                 }
                 Assert.Equal(expected[size], reached);
+            }
+        }
+        [Spec("STUDIO-19", "the sampled arm preserves link lengths, holds the prop through contact and releases all channels")]
+        public void BodyTrajectory()
+        {
+            var d = new Desk();
+            d.Start();
+            d.Apply("act", "drink", "cup_01");
+            Vector3 prior = default;
+            var grip = new Vector3(d.At(0).Targets.Single(x => x.Verb == "drink").Reach.Grip);
+            for (int ms = 0; ms < 4000; ms += 10)
+            {
+                var view = d.At(ms);
+                Assert.True(view.Reservations.SequenceEqual(new[] { "gaze", "right_hand", "support" }));
+                var arm = view.Arm;
+                var elbow = new Vector3(arm.Elbow);
+                var wrist = new Vector3(arm.Wrist);
+                Assert.True(Math.Abs(Vector3.Distance(new Vector3(arm.Shoulder), elbow) - .30f) < 1e-5);
+                Assert.True(Math.Abs(Vector3.Distance(elbow, wrist) - .28f) < 1e-5);
+                if (ms != 0) Assert.True(Vector3.Distance(prior, wrist) < .025);
+                Assert.True(Vector3.Distance(new Vector3(arm.PropGrip), view.Holder == "hand" ? wrist : grip) < 1e-5);
+                Assert.Equal(ms >= 1800 ? "empty" : "half", view.Fill);
+                prior = wrist;
+                arm.Wrist[0] += 10;
+            }
+            Assert.Null(d.At(4000).Arm);
+            Assert.Equal(0, d.At(4000).Reservations.Length);
+            d.Apply("act", "look", "window_01");
+            Assert.Equal("gaze", d.At(4000).Reservations.Single());
+            Assert.Null(d.At(4000).Arm);
+            Assert.False(d.At(4000).Goal.Paused);
+        }
+
+        [Spec("STUDIO-20", "recovery begins at the current wrist pose, returns the prop and never reapplies contact")]
+        public void RecoverTrajectory()
+        {
+            foreach (int cancelAt in new[] { 610, 1050, 1750, 1800, 2690, 3179 })
+            {
+                var d = new Desk();
+                d.Start();
+                d.Apply("act", "drink", "cup_01");
+                var earlier = d.At(cancelAt);
+                var grip = new Vector3(earlier.Targets.Single(x => x.Verb == "drink").Reach.Grip);
+                var first = new Vector3(earlier.Arm.Wrist);
+                d.Apply("cancel", action: earlier.Action.Id);
+                Assert.True(Vector3.Distance(first, new Vector3(d.At(cancelAt).Arm.Wrist)) < 1e-5);
+                Assert.True(Vector3.Distance(grip, new Vector3(d.At(cancelAt + 799).Arm.PropGrip)) < .001);
+                var done = d.At(cancelAt + 800);
+                Assert.Equal("desk", done.Holder);
+                Assert.Equal(earlier.Fill, done.Fill);
+                Assert.Null(done.Arm);
             }
         }
     }
