@@ -77,6 +77,37 @@ public class LayoutModelTests
         }
     }
 
+    [Spec("E-MESH-04", "Layout meshes preserve embedded image bytes, UVs and unlit material intent")]
+    public void Textured()
+    {
+        var source = Json().Replace("\"POSITION\":0", "\"POSITION\":0,\"TEXCOORD_0\":2")
+            .Replace("\"name\":\"Ink\"", """
+                "name":"Ink","extensions":{"KHR_materials_unlit":{}}
+                """).Replace("\"baseColorFactor\":", "\"baseColorTexture\":{\"index\":0},\"baseColorFactor\":")
+            .Replace("\"buffers\":[", """
+                "images":[{"uri":"data:image/png;base64,iVBORw0KGgo="}],"textures":[{"source":0}],"buffers":[
+                """)
+            .Replace("\"type\":\"SCALAR\"}", """
+                "type":"SCALAR"},{"bufferView":0,"componentType":5126,"count":3,"type":"VEC2"}
+                """);
+        LayoutMesh Load(string json) => LayoutModel.Decode(Encoding.UTF8.GetBytes(json)).Parts(null).Single().Mesh;
+        var mesh = Load(source);
+        Assert.True(mesh.Unlit);
+        Assert.Equal(new Vector2(1, 0), mesh.Uv[1]);
+        Assert.Equal(new Vector2(0, 1), mesh.Uv[2]);
+        Assert.Equal(8, mesh.BaseTexture.Bytes.Length);
+        Assert.Null(Load(source.Replace("data:image/png;base64,", "file:///")).BaseTexture);
+        Assert.Null(Load(source.Replace("TEXCOORD_0", "TEXCOORD_1")).BaseTexture);
+
+        var packed = source.Replace("\"uri\":\"data:image/png;base64,iVBORw0KGgo=\"", "\"bufferView\":2,\"mimeType\":\"image/png\"")
+            .Replace("\"byteLength\":3}", "\"byteLength\":3},{\"buffer\":0,\"byteOffset\":52,\"byteLength\":8}")
+            .Replace("\"byteLength\":52", "\"byteLength\":60")
+            .Replace(Convert.ToBase64String(Buffer), Convert.ToBase64String(Buffer.Concat(Convert.FromBase64String("iVBORw0KGgo=")).ToArray()));
+        Assert.Equal(8, Load(packed).BaseTexture.Bytes.Length);
+        var invalid = LayoutModel.Decode(Encoding.UTF8.GetBytes(packed.Replace("\"byteOffset\":52", "\"byteOffset\":200")));
+        Assert.NotNull(invalid.Issue);
+    }
+
     [Spec("E-MESH-02", "truncated containers, excessive counts, invalid views and cycles fall back safely")]
     public void Invalid()
     {

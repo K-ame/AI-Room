@@ -6,7 +6,13 @@ namespace AIRoom.Workbench;
 
 public sealed record LayoutNode(string Path, int Triangles);
 public sealed record LayoutBounds(float[] Min, float[] Max);
-public sealed record LayoutMesh(Vector3[] Positions, int[] Indices, string Material, Vector3 BaseColor);
+public sealed record LayoutImage(ReadOnlyMemory<byte> Bytes);
+public sealed record LayoutMesh(Vector3[] Positions, int[] Indices, string Material, Vector3 BaseColor)
+{
+    public Vector2[] Uv { get; init; }
+    public LayoutImage BaseTexture { get; init; }
+    public bool Unlit { get; init; }
+}
 public sealed record LayoutPart(string Node, LayoutMesh Mesh, Matrix4x4 Transform);
 
 /// <summary>Static geometry for layout and asset inspection. No file or network resolvers in the decoder.</summary>

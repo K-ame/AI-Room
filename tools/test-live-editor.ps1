@@ -161,3 +161,5 @@ finally {
         Remove-Item -LiteralPath $root -Recurse -Force
     }
 }
+
+& (Join-Path $PSScriptRoot 'test-editor-authoring.ps1') -Configuration $Configuration -Artifacts $Artifacts

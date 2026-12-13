@@ -744,17 +744,18 @@ namespace AIRoom.Shell.Editor
             AddGeometry(group, UnitBox, layout, color, tag, unlit);
         }
 
-        private void AddGeometry(Model3DGroup group, MeshGeometry3D mesh, Transform3D transform, Color color, object tag, bool unlit)
+        private void AddGeometry(Model3DGroup group, MeshGeometry3D mesh, Transform3D transform, Color color, object tag, bool unlit,
+            Material mapped = null)
         {
-            Material baseMaterial = unlit ? UnlitMaterial(color) : LitMaterial(color);
+            Material baseMaterial = mapped ?? (unlit ? UnlitMaterial(color) : LitMaterial(color));
             var model = new GeometryModel3D(mesh, baseMaterial) { BackMaterial = baseMaterial, Transform = transform };
             group.Children.Add(model);
             _visuals[model] = new VisualEntry
             {
                 Model = model,
                 Base = baseMaterial,
-                Selected = tag is SceneInstance ? HoverMaterial(color, unlit) : SelectedMaterial(),
-                Hover = HoverMaterial(color, unlit),
+                Selected = mapped ?? (tag is SceneInstance ? HoverMaterial(color, unlit) : SelectedMaterial()),
+                Hover = mapped ?? HoverMaterial(color, unlit),
                 Hidden = HiddenMaterial(),
                 Tag = tag
             };

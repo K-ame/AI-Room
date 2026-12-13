@@ -12,6 +12,7 @@ public sealed partial class LayoutModel
         private readonly Dictionary<int, ReadOnlyMemory<byte>> _buffers = new();
         private readonly Dictionary<int, LayoutMesh[]> _meshes = new();
         private readonly HashSet<int> _visited = new();
+        private readonly Dictionary<int, LayoutImage> _images = new();
         private int _bytes, _vertices, _indices, _parts, _pathLength, _sceneParts, _sceneTriangles;
 
         private static void Require(bool condition)
@@ -131,17 +132,83 @@ public sealed partial class LayoutModel
                 Require(indices.Length % 3 == 0);
                 string material = null;
                 var color = new Vector3(.75f);
+                bool unlit = false;
+                LayoutImage texture = null;
+                Vector2[] uv = null;
                 if (p.TryGetProperty("material", out var materialIndex))
                 {
                     var m = json.GetProperty("materials")[materialIndex.GetInt32()];
                     material = Name(m);
-                    if (m.TryGetProperty("pbrMetallicRoughness", out var pbr) &&
-                        pbr.TryGetProperty("baseColorFactor", out var factor))
-                        color = Vector3.Clamp(new Vector3(Values(factor, 4)), Vector3.Zero, Vector3.One);
+                    unlit = m.TryGetProperty("extensions", out var extensions) &&
+                        extensions.TryGetProperty("KHR_materials_unlit", out _);
+                    color = Vector3.One;
+                    if (m.TryGetProperty("pbrMetallicRoughness", out var pbr))
+                    {
+                        if (pbr.TryGetProperty("baseColorFactor", out var factor))
+                            color = Vector3.Clamp(new Vector3(Values(factor, 4)), Vector3.Zero, Vector3.One);
+                        if (pbr.TryGetProperty("baseColorTexture", out var map) &&
+                            p.GetProperty("attributes").TryGetProperty("TEXCOORD_" + Int(map, "texCoord"), out var coords))
+                        {
+                            texture = Image(map.GetProperty("index").GetInt32());
+                            if (texture != null) uv = TextureCoordinates(coords.GetInt32(), positions.Length);
+                        }
+                    }
                 }
-                meshes.Add(new LayoutMesh(positions, indices, material, color));
+                meshes.Add(new LayoutMesh(positions, indices, material, color) { Uv = uv, BaseTexture = texture, Unlit = unlit });
             }
             return _meshes[id] = meshes.ToArray();
+        }
+
+        // Only read contained payloads. A layout preview never resolves URLs or relative file paths.
+        private LayoutImage Image(int textureIndex)
+        {
+            var texture = json.GetProperty("textures")[textureIndex];
+            if (!texture.TryGetProperty("source", out var source)) return null;
+            int id = source.GetInt32();
+            if (_images.TryGetValue(id, out var cached)) return cached;
+            var image = json.GetProperty("images")[id];
+            ReadOnlyMemory<byte> data;
+            if (image.TryGetProperty("bufferView", out var viewIndex))
+            {
+                var view = json.GetProperty("bufferViews")[viewIndex.GetInt32()];
+                data = Buffer(Int(view, "buffer")).Slice(Int(view, "byteOffset"), Int(view, "byteLength"));
+            }
+            else
+            {
+                if (!image.TryGetProperty("uri", out var uri)) return null;
+                string text = uri.GetString() ?? "";
+                if (!text.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase) &&
+                    !text.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase)) return null;
+                data = Convert.FromBase64String(text[(text.IndexOf(',') + 1)..]);
+                Require(data.Length <= FileLimit - _bytes);
+                _bytes += data.Length;
+            }
+            var bytes = data.Span;
+            if (bytes.Length < 8 || !(BinaryPrimitives.ReadUInt64LittleEndian(bytes) == 0x0a1a0a0d474e5089UL ||
+                (bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff))) return null;
+            return _images[id] = new LayoutImage(data);
+        }
+
+        private Vector2[] TextureCoordinates(int index, int count)
+        {
+            var acc = json.GetProperty("accessors")[index];
+            int size = Int(acc, "componentType") switch { 5121 => 1, 5123 => 2, 5126 => 4, _ => 0 };
+            Require(size > 0 && (size == 4 || acc.GetProperty("normalized").GetBoolean()) &&
+                Int(acc, "count") == count && acc.GetProperty("type").GetString() == "VEC2");
+            var bytes = View(acc, count, 2 * size, out int stride);
+            var result = new Vector2[count];
+            float Get(ReadOnlySpan<byte> data) => size switch
+            {
+                1 => data[0] / 255f, 2 => BinaryPrimitives.ReadUInt16LittleEndian(data) / 65535f,
+                _ => BinaryPrimitives.ReadSingleLittleEndian(data)
+            };
+            for (int i = 0; i < count; i++)
+            {
+                var value = bytes[(i * stride)..];
+                result[i] = new Vector2(Get(value), Get(value[size..]));
+                Require(float.IsFinite(result[i].X) && float.IsFinite(result[i].Y));
+            }
+            return result;
         }
 
         private Vector3[] Positions(int index)
