@@ -485,8 +485,8 @@
     </Border.LayoutTransform>
     <Grid>
       <Grid.RowDefinitions>
-        <RowDefinition Height="34" />
-        <RowDefinition Height="32" />
+        <RowDefinition Height="42" />
+        <RowDefinition Height="38" />
         <RowDefinition Height="*" />
         <RowDefinition Height="4" />
         <RowDefinition Height="192" />
@@ -505,22 +505,55 @@
           <Button x:Name="BackButton" Style="{StaticResource ChromeIconButton}" Click="EditorBack_Click" loc:Loc.ToolTip="editor.backHome">
             <TextBlock Text="&#xE72B;" FontFamily="{StaticResource IconFont}" FontSize="12" />
           </Button>
-          <Image Source="pack://application:,,,/Assets/airoom.ico" Width="16" Height="16" Margin="5,0,8,0"
+          <Image Source="pack://application:,,,/Assets/airoom.ico" Width="22" Height="22" Margin="8,0,10,0"
                  RenderOptions.BitmapScalingMode="HighQuality" />
-          <TextBlock Text="AIRoom Studio" FontSize="12" FontWeight="SemiBold"
+          <TextBlock Text="AIRoom Studio" FontSize="14" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
           <Border Width="1" Height="13" Background="{DynamicResource EditorBorderBrush}" Margin="10,0" />
-          <TextBlock x:Name="ProjectTitle" loc:Loc.Key="editor.projectFallback" FontSize="11.5" Foreground="{DynamicResource MutedBrush}"
+          <TextBlock x:Name="ProjectTitle" loc:Loc.Key="editor.projectFallback" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="340" Foreground="{DynamicResource TextBrush}"
                      VerticalAlignment="Center" />
           <Ellipse x:Name="DirtyDot" Width="5" Height="5" Fill="{DynamicResource AccentBrush}" Margin="7,1,0,0"
                    VerticalAlignment="Center" Visibility="Collapsed" />
-          <TextBlock x:Name="SaveStatus" loc:Loc.Key="editor.saved" FontSize="9.5" Foreground="{DynamicResource FaintBrush}"
+          <TextBlock x:Name="SaveStatus" loc:Loc.Key="editor.saved" FontSize="11" Foreground="{DynamicResource FaintBrush}"
                      Margin="6,0,0,0" VerticalAlignment="Center" />
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <ToggleButton x:Name="AuthorLink" loc:Loc.Key="editor.aiLabel" Margin="0,0,8,0" MinWidth="50" Height="24"
-                        loc:Loc.ToolTip="editor.aiLink" Click="AuthorLink_Click" />
+          <ToggleButton x:Name="AuthorLink" Margin="0,0,4,0" Height="28" Cursor="Hand" Focusable="False"
+                        loc:Loc.ToolTip="editor.aiLink" Click="AuthorLink_Click">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="AiChip" Background="{DynamicResource EditorPanelRaisedBrush}" CornerRadius="6"
+                        BorderThickness="1" BorderBrush="{DynamicResource EditorBorderBrush}" Padding="10,0">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="AiDot" Fill="{DynamicResource FaintBrush}" Width="7" Height="7" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AiEnable" loc:Loc.Key="editor.aiEnabled" Margin="7,0,0,0" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextBrush}" FontSize="12" />
+                    <TextBlock x:Name="AiOn" loc:Loc.Key="editor.aiOn" Margin="7,0,0,0" FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentTextBrush}" FontSize="12" Visibility="Collapsed" />
+                  </StackPanel>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="AiDot" Property="Fill" Value="{DynamicResource AccentBrush}" />
+                    <Setter TargetName="AiEnable" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="AiOn" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="AiChip" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter TargetName="AiChip" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+                  </Trigger>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="AiChip" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <Button x:Name="CopyConnectionButton" Style="{StaticResource ChromeIconButton}" Width="28"
+                  IsEnabled="{Binding IsChecked, ElementName=AuthorLink}" Click="CopyConnection_Click"
+                  loc:Loc.ToolTip="editor.aiConnectHelp" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}">
+            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFont}" FontSize="13" />
+          </Button>
+          <Border Width="1" Height="18" Background="{DynamicResource EditorBorderBrush}" Margin="9,0,7,0" />
           <Button Style="{StaticResource ChromeIconButton}" Click="Minimize_Click" loc:Loc.ToolTip="editor.minimize">
             <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="9" />
           </Button>
@@ -606,29 +639,14 @@
           </Button>
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <Border BorderBrush="{DynamicResource EditorBorderBrush}" BorderThickness="1" CornerRadius="6"
-                  Background="{DynamicResource EditorPanelBrush}" Padding="3,1">
-            <StackPanel Orientation="Horizontal">
-              <Button x:Name="PlayButton" Style="{StaticResource ChromeIconButton}" Width="30" Height="24"
-                      Click="Play_Click" loc:Loc.ToolTip="editor.playback.playtest">
-                <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="10"
-                           Foreground="{DynamicResource SuccessBrush}" />
-              </Button>
-              <Button x:Name="PauseButton" Style="{StaticResource ChromeIconButton}" Width="30" Height="24"
-                      IsEnabled="False" loc:Loc.ToolTip="editor.playback.controlsUnavailable">
-                <TextBlock Text="&#xE769;" FontFamily="{StaticResource IconFont}" FontSize="10" />
-              </Button>
-              <Button x:Name="StepButton" Style="{StaticResource ChromeIconButton}" Width="30" Height="24"
-                      IsEnabled="False" loc:Loc.ToolTip="editor.playback.controlsUnavailable">
-                <TextBlock Text="&#xE893;" FontFamily="{StaticResource IconFont}" FontSize="10" />
-              </Button>
-            </StackPanel>
-          </Border>
-          <Border Width="1" Height="14" Background="{DynamicResource EditorBorderBrush}" Margin="10,0" />
-          <TextBlock loc:Loc.Key="editor.playback.cameraHint" FontSize="9.5" Foreground="{DynamicResource FaintBrush}"
-                     VerticalAlignment="Center" />
-        </StackPanel>
+        <Button Grid.Column="1" x:Name="PlayButton" Style="{StaticResource SecondaryButton}" Height="29" MinWidth="90"
+                HorizontalAlignment="Center" Click="Play_Click" loc:Loc.ToolTip="editor.playback.playtest">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                       Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+            <TextBlock loc:Loc.Key="home.play" FontWeight="SemiBold" FontSize="12" Margin="8,0,0,0" />
+          </StackPanel>
+        </Button>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                     Margin="0,0,8,0">
@@ -644,8 +662,10 @@
           <Button Style="{StaticResource ChromeIconButton}" Click="Save_Click" loc:Loc.ToolTip="editor.tooltip.save">
             <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="12" />
           </Button>
-          <Button Style="{StaticResource ChromeIconButton}" Click="Export_Click" loc:Loc.ToolTip="editor.tooltip.export">
-            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="12" />
+          <Button Style="{StaticResource PrimaryButton}" Click="Export_Click" Height="29" FontSize="12"
+                  Padding="12,0" Margin="6,0,8,0" loc:Loc.ToolTip="editor.tooltip.export">
+            <TextBlock Foreground="{DynamicResource OnAccentBrush}" FontSize="12" FontWeight="SemiBold"
+                       loc:Loc.Key="editor.menu.exportPackage" />
           </Button>
           <Button x:Name="SettingsButton" Style="{StaticResource ChromeIconButton}" Click="Settings_Click"
                   loc:Loc.ToolTip="editor.tooltip.settings">
@@ -681,13 +701,11 @@
 
             <Grid Margin="10,0,7,0">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock loc:Loc.Key="editor.hierarchy.title" FontSize="11.5" FontWeight="SemiBold"
+                <TextBlock loc:Loc.Key="editor.objects" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextStrongBrush}" />
-                <TextBlock Text="HIERARCHY" FontSize="8.5" Foreground="{DynamicResource FaintBrush}"
-                           Margin="7,1,0,0" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock x:Name="TreeSummary" FontSize="9.5" Foreground="{DynamicResource FaintBrush}"
+                <TextBlock x:Name="TreeSummary" FontSize="11" MaxWidth="74" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource FaintBrush}"
                            VerticalAlignment="Center" Margin="0,0,5,0" />
                 <Button x:Name="TreeAddButton" Style="{StaticResource ChromeIconButton}" Width="24" Height="22"
                         Click="TreeAddButton_Click" loc:Loc.ToolTip="editor.hierarchy.addTooltip">
@@ -742,7 +760,7 @@
               </ListBox.ContextMenu>
             </ListBox>
 
-            <TextBlock x:Name="HierarchyProxyNote" Grid.Row="3" loc:Loc.Key="editor.hierarchy.proxyNote" FontSize="8.5"
+            <TextBlock x:Name="HierarchyProxyNote" Grid.Row="3" loc:Loc.ToolTip="editor.previewHelp" FontSize="10.5"
                        Foreground="{DynamicResource FaintBrush}" Margin="10,0,8,0" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" />
           </Grid>
@@ -766,7 +784,7 @@
             </StackPanel>
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center"
                         Margin="0,0,9,0">
-              <TextBlock x:Name="CenterModeText" loc:Loc.Key="editor.center.sceneMode" FontSize="9.5"
+              <TextBlock x:Name="CenterModeText" loc:Loc.Key="editor.center.sceneMode" FontSize="10.5" MaxWidth="215" TextTrimming="CharacterEllipsis"
                          Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
             </StackPanel>
           </Grid>
@@ -821,16 +839,19 @@
                           FontSize="11" Margin="0,5,0,0" SelectionChanged="CameraPreview_SelectionChanged" />
               </StackPanel>
 
-              <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,0,0,10">
-                <TextBlock x:Name="ViewportStats" Text="—" FontSize="9.5" Foreground="{DynamicResource MutedBrush}" />
-                <TextBlock loc:Loc.Key="editor.viewport.controlsHint"
-                           FontSize="9" Foreground="{DynamicResource FaintBrush}" Margin="0,2,0,0" />
-              </StackPanel>
+              <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10" Background="{DynamicResource EditorChromeBrush}"
+                      BorderBrush="{DynamicResource EditorBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="9,4"
+                      loc:Loc.ToolTip="editor.previewHelp">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="RendererLabel" loc:Loc.Key="editor.layout" FontSize="11" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
+                  <TextBlock x:Name="ViewportStats" Margin="10,0,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" MaxWidth="225" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
 
               <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10"
                       Background="{DynamicResource EditorChromeBrush}" BorderBrush="{DynamicResource EditorBorderBrush}"
                       BorderThickness="1" CornerRadius="4" Padding="8,3">
-                <TextBlock x:Name="ViewportSelection" loc:Loc.Key="editor.viewport.noSelection" FontSize="9.5"
+                <TextBlock x:Name="ViewportSelection" loc:Loc.Key="editor.viewport.noSelection" FontSize="11" MaxWidth="155" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextBrush}" />
               </Border>
             </Grid>
@@ -900,12 +921,10 @@
 
             <Grid Margin="11,0,9,0">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock loc:Loc.Key="editor.inspector.title" FontSize="11.5" FontWeight="SemiBold"
+                <TextBlock loc:Loc.Key="editor.properties" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextStrongBrush}" />
-                <TextBlock Text="INSPECTOR" FontSize="8.5" Foreground="{DynamicResource FaintBrush}"
-                           Margin="7,1,0,0" VerticalAlignment="Center" />
               </StackPanel>
-              <TextBlock x:Name="InspectorKind" FontSize="9.5" Foreground="{DynamicResource FaintBrush}"
+              <TextBlock x:Name="InspectorKind" FontSize="11" Foreground="{DynamicResource FaintBrush}"
                          HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
 
@@ -936,7 +955,7 @@
           <Grid Margin="7,0,10,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <RadioButton x:Name="ProjectTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="assets"
-                           IsChecked="True" Checked="BottomTab_Checked" loc:Loc.Key="editor.bottom.project" />
+                           IsChecked="True" Checked="BottomTab_Checked" loc:Loc.Key="editor.showAssets" />
               <RadioButton x:Name="ConsoleTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="console"
                            Checked="BottomTab_Checked" loc:Loc.Key="editor.bottom.console" />
               <RadioButton x:Name="ValidationTab" Style="{StaticResource BottomTab}" GroupName="BottomTabs" Tag="validation"

@@ -30,6 +30,36 @@ namespace AIRoom.Shell.Editor
             else StopAuthoring();
         }
 
+        private string AuthorCommand()
+        {
+            // PowerShell single quoted strings keep spaces, dollar signs and apostrophes in the path literal.
+            static string Quote(string text) => "'" + text.Replace("'", "''") + "'";
+            const string file = "airoom-mcp.exe";
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            string program = Path.Combine(root.FullName, file);
+            if (!File.Exists(program) && root.Parent?.Parent?.Name == "bin")
+            {
+                string sibling = Path.GetFullPath(Path.Combine(root.FullName, "../../../../AIRoom.Mcp/bin",
+                    root.Parent.Name, "net10.0", file));
+                if (File.Exists(sibling)) program = sibling;
+            }
+            return "& " + Quote(File.Exists(program) ? program : file) + " --editor " + Quote(_project.Directory);
+        }
+
+        private void CopyConnection_Click(object sender, RoutedEventArgs e)
+        {
+            if (_authorPipe == null) return;
+            try
+            {
+                Clipboard.SetText(AuthorCommand());
+                ShowToast(EditorText.T("editor.aiCopied"));
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                ShowToast(EditorText.T("editor.aiCopyFailed"));
+            }
+        }
+
         private void StartAuthoring()
         {
             if (_document == null || _loadFailed || _authorPipe != null) return;

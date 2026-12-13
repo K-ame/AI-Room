@@ -824,8 +824,11 @@ namespace AIRoom.Shell.Editor
             _treeRows = rows;
             BindTreeRows();
             if (TreeSummary != null)
-                TreeSummary.Text = EditorText.F("editor.tree.summary",
+            {
+                TreeSummary.Text = instances.Count.ToString(CultureInfo.InvariantCulture);
+                TreeSummary.ToolTip = EditorText.F("editor.tree.summary",
                     ("instances", instances.Count), ("objects", objects.Count));
+            }
         }
 
         private static EditorTreeRow MakeGroupRow(string key, string label, int count, bool expanded)
@@ -5283,6 +5286,12 @@ namespace AIRoom.Shell.Editor
                 Padding = new Thickness(9, 0, 9, 0),
                 FontSize = 10.5
             };
+            if (styleKey == "PrimaryButton")
+            {
+                var label = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+                label.SetResourceReference(ForegroundProperty, "OnAccentBrush");
+                button.Content = label;
+            }
             if (click != null) button.Click += click;
             return button;
         }
@@ -6233,9 +6242,11 @@ namespace AIRoom.Shell.Editor
         private void UpdateViewportStats()
         {
             if (ViewportStats == null || Viewport == null) return;
-            ViewportStats.Text = Viewport.StatsSummary
-                + (_snap ? EditorText.T("editor.viewport.snapStats") : string.Empty)
-                + EditorText.T(_viewportLive ? "editor.viewport.liveStats" : "editor.viewport.proxyStats");
+            bool live = _viewportLive && Viewport.HasRenderFrame;
+            RendererLabel.Text = EditorText.T(live ? "editor.realTime" : "editor.layout");
+            ViewportStats.Text = Viewport.StatsSummary;
+            HierarchyProxyNote.Text = EditorText.F("editor.previewStats",
+                ("meshes", Viewport.MeshInstances.Count), ("proxies", Viewport.ProxyInstances.Count));
         }
 
         private void CompositionTarget_Rendering(object sender, EventArgs e)
