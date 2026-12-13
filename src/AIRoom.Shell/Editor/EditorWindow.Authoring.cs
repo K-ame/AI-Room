@@ -118,7 +118,7 @@ namespace AIRoom.Shell.Editor
                 case "credits":
                     return ChangeAvatar(command.Asset, command.Action == "credits");
                 case "asset":
-                    if (EditorProject.IsVrm(command.Asset)) return _project.Avatars.Inspect().Get(command.Asset);
+                    if (EditorProject.IsVrm(command.Asset)) return DescribeAvatar(command.Asset);
                     if (!ScenePaths.IsSafeModel(command.Asset) || !_project.Assets.Contains(command.Asset))
                         throw new ArgumentException("Use a model path from the current project inventory.");
                     var model = Models.Get(command.Asset);

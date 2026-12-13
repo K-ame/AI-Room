@@ -70,6 +70,16 @@ public sealed class ProjectAvatars(string directory)
         return new AvatarInventory(active, entries);
     }
 
+    public byte[] ReadThumbnail(string asset)
+    {
+        string path = Resolve(asset);
+        if (path == null || !File.Exists(path)) return null;
+        var header = InspectFile(path);
+        if (header?.HasThumbnail != true) return null;
+        using var input = File.OpenRead(path);
+        return header.ReadThumbnail(input);
+    }
+
     public bool Select(string asset)
     {
         var entry = Inspect().Get(asset);

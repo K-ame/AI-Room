@@ -38,9 +38,10 @@ namespace AIRoom.Packaging
         }
 
         /// <summary>Read just the first chunk, bounding allocations even for non-seekable input.</summary>
-        public static bool TryExtract(Stream stream, out string json)
+        public static bool TryExtract(Stream stream, out string json, out long remaining)
         {
             json = null;
+            remaining = 0;
             if (stream == null || !stream.CanRead) return false;
             const int maxJsonBytes = 16 * 1024 * 1024;
             long available = stream.CanSeek ? stream.Length - stream.Position : long.MaxValue;
@@ -53,11 +54,12 @@ namespace AIRoom.Packaging
                 chunkLength > totalLength - HeaderBytes || chunkLength > maxJsonBytes) return false;
             var bytes = new byte[chunkLength];
             if (!ReadExactly(stream, bytes)) return false;
+            remaining = totalLength - HeaderBytes - chunkLength;
             json = new UTF8Encoding(false, true).GetString(bytes);
             return true;
         }
 
-        private static bool ReadExactly(Stream stream, byte[] bytes)
+        internal static bool ReadExactly(Stream stream, byte[] bytes)
         {
             int offset = 0;
             while (offset < bytes.Length)

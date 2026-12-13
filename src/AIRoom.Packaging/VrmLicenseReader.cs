@@ -11,6 +11,32 @@ namespace AIRoom.Packaging
         public ModelLicense License { get; internal set; }
         public IReadOnlyDictionary<string, int> Bones { get; internal set; }
         public IReadOnlyList<string> MissingBodyBones { get; internal set; }
+        internal long BinaryStart, BinaryLimit;
+        internal int ImageOffset, ImageSize;
+        public bool HasThumbnail => ImageSize > 0;
+
+        /// <summary>Read only an embedded PNG or JPEG. No URI resolution or whole-file copy.</summary>
+        public byte[] ReadThumbnail(Stream stream)
+        {
+            if (!HasThumbnail || stream == null || !stream.CanSeek || !stream.CanRead) return null;
+            long previous = stream.Position;
+            try
+            {
+                stream.Position = BinaryStart;
+                var chunk = new byte[8];
+                if (!GlbJson.ReadExactly(stream, chunk) || GlbJson.ReadUInt32(chunk, 4) != 0x004e4942) return null;
+                long length = GlbJson.ReadUInt32(chunk, 0);
+                if (length > BinaryLimit || length > stream.Length - stream.Position ||
+                    (long)ImageOffset + ImageSize > length) return null;
+                stream.Position += ImageOffset;
+                var bytes = new byte[ImageSize];
+                if (!GlbJson.ReadExactly(stream, bytes)) return null;
+                bool png = GlbJson.ReadUInt32(bytes, 0) == 0x474e5089 && GlbJson.ReadUInt32(bytes, 4) == 0x0a1a0a0d;
+                bool jpeg = bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+                return png || jpeg ? bytes : null;
+            }
+            finally { stream.Position = previous; }
+        }
     }
 
     /// <summary>
@@ -39,7 +65,16 @@ namespace AIRoom.Packaging
         {
             try
             {
-                return GlbJson.TryExtract(stream, out string json) ? ReadMetadata(json) : null;
+                if (!GlbJson.TryExtract(stream, out string json, out long remaining)) return null;
+                var info = ReadMetadata(json);
+                if (info != null && info.HasThumbnail)
+                {
+                    info.BinaryStart = stream.CanSeek ? stream.Position : -1;
+                    info.BinaryLimit = remaining - 8;
+                    if (!stream.CanSeek || (long)info.ImageOffset + info.ImageSize > info.BinaryLimit)
+                        info.ImageSize = 0;
+                }
+                return info;
             }
             catch (Exception)
             {
@@ -99,13 +134,36 @@ namespace AIRoom.Packaging
             var missing = new List<string>();
             foreach (string bone in BodyBones)
                 if (!bones.ContainsKey(bone)) missing.Add(bone);
-            return new VrmInfo
+            var info = new VrmInfo
             {
                 Format = vrm1 != null ? "1.0" : "0.x",
                 License = vrm1 != null ? ReadVrm1(meta) : ReadVrm0(meta),
                 Bones = bones,
                 MissingBodyBones = missing
             };
+            FindThumbnail(info, root, meta, vrm1 != null);
+            return info;
+        }
+
+        private static void FindThumbnail(VrmInfo info, object root, object meta, bool current)
+        {
+            static int Index(object value) => value is double d && d >= 0 && d <= int.MaxValue && d == (int)d ? (int)d : -1;
+            object Item(string list, object value)
+            {
+                int index = Index(value);
+                return index >= 0 && Child(root, list) is List<object> items && index < items.Count ? items[index] : null;
+            }
+
+            object index = current ? Child(meta, "thumbnailImage") : Child(Item("textures", Child(meta, "texture")), "source");
+            object image = Item("images", index);
+            if (image == null || Child(image, "uri") != null) return;
+            object view = Item("bufferViews", Child(image, "bufferView"));
+            if (Index(Child(view, "buffer")) != 0) return;
+            int offset = Index(Child(view, "byteOffset") ?? 0d);
+            int size = Index(Child(view, "byteLength"));
+            if (offset < 0 || size < 8 || size > 4 * 1024 * 1024) return;
+            info.ImageOffset = offset;
+            info.ImageSize = size;
         }
 
         /// <summary>VRM 1.0: fields map one-to-one onto <see cref="ModelLicense"/>.</summary>

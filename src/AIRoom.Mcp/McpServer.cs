@@ -308,9 +308,9 @@ namespace AIRoom.Mcp
                     new JsonObject { ["type"] = "text", ["text"] = answer.ToJsonString() }
                 };
                 bool failed = answer["ok"]?.GetValue<bool>() != true;
-                if (!failed && toolName == "editor_capture")
+                if (!failed && toolName is "editor_capture" or "editor_asset")
                 {
-                    var png = _editor.CaptureData(answer);
+                    var png = _editor.CaptureData(answer, toolName == "editor_asset" ? "thumbnail" : "path");
                     if (png != null) blocks.Add(new JsonObject
                     {
                         ["type"] = "image", ["mimeType"] = "image/png", ["data"] = png

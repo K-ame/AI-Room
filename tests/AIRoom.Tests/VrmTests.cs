@@ -179,6 +179,43 @@ namespace AIRoom.Tests
             Assert.Equal(0, PackageBuilder.ModelIssues(models, "Two").Count);
         }
 
+        [Spec("P-VRM-4", "Only bounded embedded thumbnails are read for current and legacy meta formats")]
+        public void Thumbnail()
+        {
+            foreach (var ext in new[]
+            {
+                "\"VRMC_vrm\":{\"meta\":{\"thumbnailImage\":0}}",
+                "\"VRM\":{\"meta\":{\"texture\":0}}"
+            })
+            {
+                var bytes = Glb("{\"extensions\":{" + ext + "},\"textures\":[{\"source\":0}]," +
+                    "\"images\":[{\"mimeType\":\"image/png\",\"bufferView\":0}]," +
+                    "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":4,\"byteLength\":8}]}");
+                int end = bytes.Length;
+                Array.Resize(ref bytes, end + 20);
+                WriteUInt32(bytes, 8, (uint)bytes.Length);
+                WriteUInt32(bytes, end, 12);
+                WriteUInt32(bytes, end + 4, 0x004e4942);
+                var marker = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+                marker.CopyTo(bytes, end + 12);
+                using var stream = new MemoryStream(bytes);
+                var header = VrmLicenseReader.Inspect(stream);
+                Assert.True(header.HasThumbnail);
+                Assert.True(header.ReadThumbnail(stream).SequenceEqual(marker));
+                WriteUInt32(bytes, end, 8);
+                Assert.Null(header.ReadThumbnail(stream));
+                WriteUInt32(bytes, end, 12);
+                WriteUInt32(bytes, end + 4, 0);
+                Assert.Null(header.ReadThumbnail(stream));
+            }
+            using var external = new MemoryStream(Glb("""
+                {"extensions":{"VRMC_vrm":{"meta":{"thumbnailImage":0}}},"images":[{"uri":"icon.png"}]}
+                """));
+            var without = VrmLicenseReader.Inspect(external);
+            Assert.False(without.HasThumbnail);
+            Assert.Null(without.ReadThumbnail(external));
+        }
+
         [Spec("P-17", "the JSON chunk is read from a stream and padding is tolerated")]
         public void StreamAndPadding()
         {

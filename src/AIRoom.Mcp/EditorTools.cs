@@ -31,7 +31,7 @@ namespace AIRoom.Mcp
             ["create"] = ("Create a blank project at the configured missing directory. Never replaces a project.", new[] { "id", "title", "author?" }),
             ["inspect"] = ("Open or attach to the editor. Read the live room, scene, asset list, validation, selection and revision.", Array.Empty<string>()),
             ["catalog"] = ("List edit operations. Pass one op name to see its complete input schema, nested properties and usage notes.", new[] { "op?" }),
-            ["asset"] = ("Read a project glTF/GLB asset's node paths and triangle counts. Get local bounds in metres for a node or the whole asset. For VRM get format, human bones and usage metadata.", new[] { "asset", "node?" }),
+            ["asset"] = ("Read a project glTF/GLB asset's node paths and triangle counts. Get local bounds in metres for a node or the whole asset. For VRM get format, human bones, usage metadata and any embedded thumbnail.", new[] { "asset", "node?" }),
             ["avatar"] = ("List project VRMs, active avatar, body bindings and package issues. Supply asset plus revision to make one current and save immediately. This does not change the scene or undo history.", new[] { "asset?", "revision?" }),
             ["credits"] = ("Append a missing required credit from the selected model metadata to CREDITS.md. Supply its project-relative asset path. Never grants redistribution.", new[] { "revision", "asset" }),
             ["apply"] = ("Apply a plan directly in one undo step. Use dry_run to simulate it without committing.", new[] { "revision", "plan", "dry_run?" }),
@@ -174,9 +174,9 @@ namespace AIRoom.Mcp
             { return Failed("editor_error", ex.Message); }
         }
 
-        internal string CaptureData(JsonObject response)
+        internal string CaptureData(JsonObject response, string field = "path")
         {
-            string path = (string)response["result"]?["path"];
+            string path = (string)response["result"]?[field];
             string folder = Path.Combine(_project, ".airoom-editor", "captures");
             if (string.IsNullOrEmpty(path) || Path.GetDirectoryName(Path.GetFullPath(path)) != folder ||
                 Path.GetExtension(path) != ".png" || !File.Exists(path)) return null;
