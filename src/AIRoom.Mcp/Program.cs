@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 
 namespace AIRoom.Mcp
@@ -17,6 +18,9 @@ namespace AIRoom.Mcp
         {
             try
             {
+                Console.InputEncoding = new UTF8Encoding(false);
+                Console.OutputEncoding = new UTF8Encoding(false);
+                if (args.Length > 0 && args[0] == "--editor") return RunEditor(args);
                 var baseUri = ResolveBaseUri();
                 if (baseUri == null) return 2;
 
@@ -37,6 +41,22 @@ namespace AIRoom.Mcp
                 Console.Error.WriteLine("airoom-mcp: " + ex.GetType().Name + ": " + ex.Message);
                 return 1;
             }
+        }
+
+        private static int RunEditor(string[] args)
+        {
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1])) return 2;
+            string shell = null;
+            bool offscreen = false;
+            for (int i = 2; i < args.Length; i++)
+            {
+                if (args[i] == "--shell" && i + 1 < args.Length) shell = args[++i];
+                else if (args[i] == "--offscreen") offscreen = true;
+                else return 2;
+            }
+            var server = new McpServer(new EditorTools(args[1], shell, offscreen));
+            server.RunAsync(Console.In, Console.Out, CancellationToken.None).GetAwaiter().GetResult();
+            return 0;
         }
 
         private static Uri ResolveBaseUri()

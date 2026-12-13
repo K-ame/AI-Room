@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AIRoom.Workbench\AIRoom.Workbench.csproj" />
     <!-- Single source of truth for the tool definitions. Do not copy them into code. -->
     <EmbeddedResource Include="..\..\schemas\tools.json" LogicalName="tools.json" />
   </ItemGroup>

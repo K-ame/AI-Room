@@ -43,6 +43,7 @@ namespace AIRoom.Edit
             try
             {
                 Console.OutputEncoding = new UTF8Encoding(false);
+                if (Console.IsInputRedirected) Console.InputEncoding = new UTF8Encoding(false);
             }
             catch
             {

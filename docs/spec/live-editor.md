@@ -29,3 +29,11 @@ Launch `airoom.exe --ai-project <path>` to open the editor directly with authori
 Select takes a selection string such as `inst:node`, `obj:item`, `anchor:owner/seat`, `cam:id`, `zone:id`, `light:id`, `cue:id`, `perf:id` or `env`, plus optional focus. Capture takes an optional camera id and produces a 960 × 540 PNG layout preview. It uses the current document without changing the user's view. Import takes a supported base file name in `.airoom-editor/inbox`, never overwrites existing assets and refreshes the asset catalog. Asset files are outside the document undo stack.
 
 Save uses the same canonical project files as the manual editor. Export saves if dirty, checks project, clip and setting validity, then writes a unique package under `.airoom-editor/exports`. Captures, exports and inbox contents stay out of the package. Close requires the latest revision and a clean document.
+
+## External AI over stdio
+
+Start `airoom-mcp --editor <project-directory> --shell <path-to-airoom.exe>`. This profile exposes only editor tools. It accepts both the repository's discovery handshake and clients that begin with initialize. The original resident mode is unchanged. Omit --shell to attach only. With --shell, editor_inspect starts the editor if needed. The configured executable and project cannot be changed through tool arguments. Use --offscreen for unattended tests.
+
+Start a new project with editor_create, then call editor_inspect and editor_catalog. Stage external models in the project's .airoom-editor/inbox directory and use editor_import. Build an edit plan from the catalog. Submit editor_apply with the revision from the latest response. Use editor_select, editor_capture, editor_validate and editor_rehearse to inspect your work. Correct issues with subsequent edits. Finish with editor_save or editor_export. A capture returns both a path and a PNG content block. editor_undo, editor_redo and editor_close control the current window.
+
+Standard streams are UTF-8. The client running the server chooses the model. No model credentials are read by the editor protocol.
