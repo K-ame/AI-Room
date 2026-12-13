@@ -36,7 +36,7 @@ namespace AIRoom.Mcp
             ["select"] = ("Select an editor key such as inst:id, obj:id, cam:id, light:id, zone:id, anchor:id/seat, cue:id, perf:id or env.", new[] { "selection", "focus?" }),
             ["capture"] = ("Render the unsaved layout from a camera and return a PNG. Defaults to the primary camera.", new[] { "camera?" }),
             ["validate"] = ("Check references, assets, interactions and scene constraints in the current document.", Array.Empty<string>()),
-            ["rehearse"] = ("Simulate a seated action in a private world. Report capabilities, contacts and effects. Optionally specify a verb and target.", new[] { "verb?", "target?" }),
+            ["rehearse"] = ("Run work, rest, look or drink in a private snapshot. Use sample_ms for arm and prop motion. Optional rig lengths are in metres. Inspect before.targets for unavailable actions.", new[] { "verb?", "target?", "rig?", "sample_ms?" }),
             ["import"] = ("Import one .glb, .gltf, .vrm, .ogg or .wav file staged in .airoom-editor/inbox. Use only its file name.", new[] { "revision", "asset" }),
             ["undo"] = ("Undo one edit batch.", new[] { "revision" }),
             ["redo"] = ("Redo one edit batch.", new[] { "revision" }),
@@ -59,6 +59,14 @@ namespace AIRoom.Mcp
                     properties[name] = name switch
                     {
                         "dry_run" or "focus" => new JsonObject { ["type"] = "boolean" },
+                        "sample_ms" => new JsonObject { ["type"] = "integer", ["minimum"] = 20, ["maximum"] = 1000 },
+                        "rig" => JsonNode.Parse("""
+                            {"type":"object","properties":{
+                              "upper_arm_m":{"type":"number","exclusiveMinimum":0.01,"exclusiveMaximum":2},
+                              "forearm_m":{"type":"number","exclusiveMinimum":0.01,"exclusiveMaximum":2},
+                              "grip_error_m":{"type":"number"},"rim_error_m":{"type":"number"}
+                            },"additionalProperties":false}
+                            """),
                         "plan" => JsonNode.Parse("""
                             {"type":"object","properties":{
                               "schema":{"type":"string","enum":["airoom.edit-plan/0.1"]},

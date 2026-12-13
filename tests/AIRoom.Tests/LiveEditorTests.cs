@@ -97,5 +97,53 @@ namespace AIRoom.Tests
             Assert.Equal("unbound", (string)changed["result"]["before"]["drink_status"]);
             Assert.Equal(0, changed["result"]["after"]["targets"].AsArray().Count(t => (string)t["verb"] == "drink"));
         }
+        [Spec("E-LIVE-11", "goal-only rehearsals run to completion and sampling never changes contact deadlines")]
+        public void Timeline()
+        {
+            var editor = new LiveEditor(Open());
+            foreach (var verb in new[] { "work", "rest" })
+            {
+                var reply = editor.Execute(new JsonObject { ["action"] = "rehearse", ["verb"] = verb });
+                Assert.True((bool)reply["ok"]);
+                var report = reply["result"];
+                Assert.Null(report["after"]["goal"]);
+                Assert.Equal(verb == "work" ? 60000 : 30000, (int)report["duration_ms"]);
+                Assert.Equal(verb, (string)report["choice"]["verb"]);
+            }
+            var request = new JsonObject { ["action"] = "rehearse", ["verb"] = "drink", ["sample_ms"] = 137 };
+            var result = editor.Execute(request);
+            Assert.True((bool)result["ok"]);
+            var frames = result["result"]["samples"].AsArray();
+            Assert.Equal(4000, (int)frames.Last()["time_ms"]);
+            Assert.Equal("desk", (string)frames.Last()["holder"]);
+            Assert.Equal(3, frames.First()["arm"]["wrist"].AsArray().Count);
+            Assert.Equal("half", (string)frames.Last(f => (int)f["time_ms"] < 1800)["fill"]);
+            Assert.Equal("empty", (string)frames.Single(f => (int)f["time_ms"] == 1800)["fill"]);
+            Assert.Equal(4, result["result"]["checkpoints"].AsArray().Count);
+            Assert.False((bool)result["dirty"]);
+            request["sample_ms"] = 1;
+            Assert.Equal("invalid_argument", (string)editor.Execute(request)["error"]);
+        }
+
+        [Spec("E-LIVE-12", "an unavailable requested interaction returns measured alternatives with no write")]
+        public void Rig()
+        {
+            var editor = new LiveEditor(Open());
+            var blocked = editor.Execute(new JsonObject
+            {
+                ["action"] = "rehearse", ["verb"] = "drink", ["target"] = "cup_01",
+                ["rig"] = new JsonObject { ["upper_arm_m"] = .18, ["forearm_m"] = .18 }
+            });
+            Assert.False((bool)blocked["ok"]);
+            Assert.Equal("action_unavailable", (string)blocked["error"]);
+            var candidates = blocked["result"]["before"]["targets"].AsArray();
+            var prop = candidates.Single(t => (string)t["id"] == "cup_01");
+            Assert.Equal("unreachable", (string)prop["status"]);
+            Assert.Equal("too_far", (string)prop["reach"]["failure"]);
+            Assert.Equal(3, prop["reach"]["suggested_world_delta"].AsArray().Count);
+            var fresh = editor.Execute(new JsonObject { ["action"] = "rehearse", ["verb"] = "drink" });
+            Assert.Equal((string)fresh["revision"], (string)blocked["revision"]);
+            Assert.Equal("empty", (string)fresh["result"]["after"]["fill"]);
+        }
     }
 }

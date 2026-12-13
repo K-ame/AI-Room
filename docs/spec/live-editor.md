@@ -16,6 +16,8 @@ Every response names the open session revision, dirty bit, undo and redo availab
 
 Rehearse runs a private snapshot through World using a manual clock, returning the actual allowable targets, contact checkpoints and outcome. Omit the verb and target for automatic selection or name a specific activity or prop. No effect can reach the editor's initial state.
 
+An explicit work or rest request runs the goal to completion. For a look or drink, add `"sample_ms":100` to receive the trajectory as well as the exact contact times. Valid intervals range from 20 to 1000 ms. Optional `"rig":{"upper_arm_m":0.30,"forearm_m":0.28}` changes the simulated body for one call. An unavailable choice returns `action_unavailable` and the same `result.before.targets` diagnostics. Check `after.last_action.outcome` for missed contacts. A valid simulation can still expose a failed action.
+
 ## Local connection
 
 Use `airoom-edit live --project <dir> inspect` for an open session. Pass `--request -` to read a JSON argument object on standard input or name a file. The action is the positional command. Pass `--revision` or include revision in the object, never both. Standard output is one JSON response. A failed response exits 1.

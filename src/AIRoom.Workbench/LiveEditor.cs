@@ -21,6 +21,8 @@ public sealed class EditorCommand
     public string Node { get; set; }
     public string Verb { get; set; }
     public string Target { get; set; }
+    public StudioRig Rig { get; set; }
+    public int? SampleMs { get; set; }
 }
 
 /// <summary>Runs on the document owner's thread. Both transports use this command surface.</summary>
@@ -78,7 +80,10 @@ public sealed class LiveEditor
                 case "validate":
                     return Reply(_document.Validate());
                 case "rehearse":
-                    return Reply(Rehearsal.Run(_document.Snapshot(), request.Verb, request.Target));
+                    var report = Rehearsal.Run(_document.Snapshot(), request.Verb, request.Target, request.Rig, request.SampleMs);
+                    return report.Choice == null
+                        ? Reply(report, "action_unavailable", "Check before.targets for availability and reach diagnostics.")
+                        : Reply(report);
                 case "capture":
                 case "asset":
                 case "select":
