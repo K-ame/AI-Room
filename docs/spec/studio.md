@@ -17,6 +17,10 @@ The observation lists targets, labels and per-prop availability. The legacy fill
 
 ## Seated interaction
 
+The body uses the seat's yaw or faces the authored target object's scene origin on the horizontal plane. The fallback when neither is defined is -Z. Parent scale, Y then X then Z rotation, translation and ancestor visibility are resolved in the same order as in the editor. Hidden targets disappear from the activity list. A hidden start seat is invalid.
+
+Each eligible drink target exposes `reach` in world metres. Compare `distance_m` with the safe interval from `min_reach_m` to `max_reach_m`. The entire reach, lift and sip path must also be feasible. When present, `suggested_world_delta` is a tested displacement at constant support height. Convert it to the parent frame before editing a child placement. It checks reach only. The author still needs to verify support and clearance.
+
 - Only a half-full cup on its original support at a reachable pose can be drunk. Compute the grip using the scene hierarchy and a seated two-link rig. Validate declared affordances and sample geometry before acting. The actor may be occupied, the target empty, unreachable, missing, unsupported or out of contact. Observation and submission use the same checks.
 - The right hand, gaze and cup are reserved together. Goal progress pauses until the hand is free. The solver checks grip at 600 ms (10 mm tolerance) and rim contact at 1800 ms (15 mm tolerance). Only the second successful check consumes the water. Return at 3200 ms, finish at 4000 ms. The original support remains reserved throughout this fixed-scene experiment.
 - Resolve due transitions in order before an input at the same time. Cancel with the cup in hand or fail at the rim and spend 800 ms putting it back. Otherwise release immediately. Preserve an already committed effect even if the final outcome is cancelled. An effect identifier binds consumption to its action. No frame callbacks can write effects.

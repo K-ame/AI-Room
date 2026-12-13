@@ -54,6 +54,19 @@ namespace AIRoom.Core
         public string Verb { get; set; }
         public string Status { get; set; }
         public string Fill { get; set; }
+        public StudioReachInfo Reach { get; set; }
+    }
+
+    /// <summary>World-space measurements for a specific body and authored prop. All lengths are metres.</summary>
+    public sealed class StudioReachInfo
+    {
+        public float[] Shoulder { get; set; }
+        public float[] Grip { get; set; }
+        public float DistanceM { get; set; }
+        public float MaxReachM { get; set; }
+        public float MinReachM { get; set; }
+        public string Failure { get; set; }
+        public float[] SuggestedWorldDelta { get; set; }
     }
 
     public sealed class StudioGoal

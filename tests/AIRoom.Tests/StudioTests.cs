@@ -409,7 +409,13 @@ namespace AIRoom.Tests
         [Spec("STUDIO-11", "three rig lengths and five cup positions select different reachable subsets")]
         public void RigMatrix()
         {
-            int[] expected = { 1, 2, 3 };
+            // Keep the original -Z fixture and also test the sample's authored facing towards the PC.
+            CheckMatrix(true, new[] { 1, 2, 3 });
+            CheckMatrix(false, new[] { 2, 3, 4 });
+        }
+
+        private static void CheckMatrix(bool fixedYaw, int[] expected)
+        {
             for (int size = 0; size < 3; size++)
             {
                 var rig = new StudioRig { UpperArmM = .25f + size * .05f, ForearmM = .23f + size * .05f };
@@ -418,7 +424,10 @@ namespace AIRoom.Tests
                 {
                     var scene = Scene();
                     scene.Instances.Single(x => x.Id == "cup_01").Pos[2] += z;
-                    var d = new Desk(scene: scene, rig: rig);
+                    var room = Room();
+                    if (fixedYaw) room.Objects.Single(x => x.Id == "desk_chair").Anchors.Single().Facing =
+                        new FacingDef { Yaw = 180 };
+                    var d = new Desk(room, scene, rig);
                     d.Start();
                     bool can = d.At(0).DrinkStatus == "available";
                     var result = d.World.DecideStudio(d.Request("act", "drink", "cup_01"));

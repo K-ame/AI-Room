@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace AIRoom.Core
 {
@@ -35,9 +36,15 @@ namespace AIRoom.Core
                 !(FindAffordance(owner, "sit") is AffordanceDef sit) || AffordanceAnchorKey(owner, sit) != key)
                 throw new ArgumentException("Studio needs a seated start anchor with a matching sit affordance.");
 
+            var space = new StudioSpace(scene);
+            if (!string.IsNullOrEmpty(owner.Node) && !space.Visible(owner.Node))
+                throw new ArgumentException("The seated start is hidden.");
+            var facing = seat.Facing?.Object;
+            var forward = space.Forward(seat, facing == null ? null : FindObject(facing)?.Node);
             var result = new StudioBindings(owner.Id);
             foreach (var item in _room.Objects)
             {
+                if (!string.IsNullOrEmpty(item.Node) && !space.Visible(item.Node)) continue;
                 var work = FindAffordance(item, "work") ?? FindAffordance(item, "use");
                 if (work != null && !(work.Sets?.Count > 0) && AffordanceAnchorKey(item, work) == key)
                     result.Work.Add(item.Id, work.Verb);
@@ -50,8 +57,8 @@ namespace AIRoom.Core
                     item.States == null || !item.States.TryGetValue("fill", out var allowed) ||
                     !allowed.Contains("half") || !allowed.Contains("empty") ||
                     StudioFill(item.Id) == null || string.IsNullOrEmpty(item.Node) || seat.Pos == null) continue;
-                var reach = new StudioReach(scene, item.Node, seat.Pos, rig);
-                if (reach.Visible) result.Drinks.Add(item.Id, reach);
+                var grip = space.Point(item.Node, new Vector3(0f, .08f, 0f));
+                result.Drinks.Add(item.Id, new StudioReach(grip, seat.Pos, forward, rig));
             }
             return result;
         }
@@ -63,7 +70,7 @@ namespace AIRoom.Core
             void Add(string id, string verb, string fill = null, string status = null)
             {
                 result.Add(new StudioTarget { Id = id, Label = FindObject(id)?.Label, Verb = verb,
-                    Fill = fill, Status = status });
+                    Fill = fill, Status = status, Reach = verb == "drink" ? bindings.Drinks[id].Describe() : null });
             }
             foreach (string id in bindings.Work.Keys) Add(id, "work");
             Add(bindings.Seat, "rest");
