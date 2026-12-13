@@ -620,7 +620,7 @@ PlayerSettings:
   metroCertificateSubject: 
   metroCertificateIssuer: 
   metroCertificateNotAfter: 0000000000000000
-  metroApplicationDescription: AIRoom.Unity
+  metroApplicationDescription: AI Room Player
   wsaImages: {}
   metroTileShortName: 
   metroTileShowName: 0

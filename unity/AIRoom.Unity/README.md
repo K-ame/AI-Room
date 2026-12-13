@@ -1,6 +1,6 @@
-# AIRoom Unity 展示工程
+# AI Room Unity 展示工程
 
-这是 AIRoom 的 Unity 运行时切片：验证 URP 渲染路径、Look 预设、机位和构建链，也是 Windows Shell 调用的播放器实现。
+这是 AI Room 的 Unity 运行时切片：验证 URP 渲染路径、Look 预设、机位和构建链，也是 Windows Shell 调用的播放器实现。
 
 `ToonShowcase` 是程序化的渲染验证场景；实际播放由 `AIRoomPlayer` 读取已安装的 `.airoom` 包，按 `scene.airoom.json` 实例化 glTF 资产、机位、灯光与环境。VRM 角色保留自带的 MToon 材质，房间 glTF 保持原生 PBR（ADR-0026）。
 

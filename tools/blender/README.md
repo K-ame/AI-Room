@@ -1,6 +1,6 @@
-# AIRoom Asset Kit (Blender)
+# AI Room Asset Kit (Blender)
 
-The Blender half of the AIRoom asset pipeline. It turns source meshes into
+The Blender half of the AI Room asset pipeline. It turns source meshes into
 package-ready GLBs with real bevels, angle-aware normals, and PBR materials that
 the player can convert to the toon look at runtime.
 
@@ -39,7 +39,7 @@ If `--enable` does not persist on your Blender build, enable it in
 blender -b --python-expr "import bpy; bpy.ops.preferences.addon_enable(module='bl_ext.user_default.airoom_assetkit'); bpy.ops.wm.save_userpref()"
 ```
 
-The panel lives in `View3D > Sidebar > AIRoom`.
+The panel lives in `View3D > Sidebar > AI Room`.
 
 ## Headless recipes
 
@@ -109,7 +109,7 @@ leaves the box flat. `prepare` merges vertices within `weld_distance` (default
 Use small bevels relative to the object: 3-6 mm for furniture, 5-10 mm for walls
 and trim. The operator clamps overlap so thin shelves do not fold.
 
-## Contract with AIRoom
+## Contract with AI Room
 
 - Units are metres; export is +Y up, matching the scene schema.
 - Materials stay Principled BSDF; the glTF exporter writes standard PBR.

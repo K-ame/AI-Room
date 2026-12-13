@@ -507,7 +507,7 @@
           </Button>
           <Image Source="pack://application:,,,/Assets/airoom.ico" Width="22" Height="22" Margin="8,0,10,0"
                  RenderOptions.BitmapScalingMode="HighQuality" />
-          <TextBlock Text="AIRoom Studio" FontSize="14" FontWeight="SemiBold"
+          <TextBlock Text="AI Room Studio" FontSize="14" FontWeight="SemiBold"
                      Foreground="{DynamicResource TextStrongBrush}" VerticalAlignment="Center" />
           <Border Width="1" Height="13" Background="{DynamicResource EditorBorderBrush}" Margin="10,0" />
           <TextBlock x:Name="ProjectTitle" loc:Loc.Key="editor.projectFallback" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="340" Foreground="{DynamicResource TextBrush}"

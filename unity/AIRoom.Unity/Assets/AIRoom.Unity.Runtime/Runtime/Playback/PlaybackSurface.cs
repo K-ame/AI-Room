@@ -32,6 +32,7 @@ namespace AIRoom.Unity
         private const int PetTaskbar = 56;
         private const int DefaultWindowWidth = 1280;
         private const int DefaultWindowHeight = 720;
+        private const string DisplayWindowTitle = "AI Room Player";
 
         /// <summary>True while the pet window is visible (minimized reports false).</summary>
         public event Action<bool> VisibilityChanged;
@@ -625,10 +626,28 @@ namespace AIRoom.Unity
 
         private void EnsureWindow()
         {
+            if (!SupportsWindowShells) return;
             if (_window != IntPtr.Zero && IsWindow(_window)) return;
-            _window = GetActiveWindow();
+
+            _window = FindCurrentProcessWindow(GetActiveWindow());
             if (_window == IntPtr.Zero)
-                _window = FindWindow(null, Application.productName);
+                _window = FindCurrentProcessWindow(FindWindow(null, DisplayWindowTitle));
+            if (_window == IntPtr.Zero)
+                _window = FindCurrentProcessWindow(FindWindow(null, Application.productName));
+            if (_window != IntPtr.Zero) SetWindowText(_window, DisplayWindowTitle);
+        }
+
+        private static IntPtr FindCurrentProcessWindow(IntPtr window)
+        {
+            return IsCurrentProcessWindow(window) ? window : IntPtr.Zero;
+        }
+
+        private static bool IsCurrentProcessWindow(IntPtr window)
+        {
+            if (window == IntPtr.Zero || !IsWindow(window)) return false;
+            uint processId;
+            GetWindowThreadProcessId(window, out processId);
+            return processId == GetCurrentProcessId();
         }
 
         /// <summary>
@@ -783,6 +802,12 @@ namespace AIRoom.Unity
         private static extern IntPtr GetActiveWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string className, string windowName);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetWindowText(IntPtr window, string text);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentProcessId();
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")]

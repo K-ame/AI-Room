@@ -1,4 +1,4 @@
-"""AIRoom Asset Kit - Blender side of the AIRoom asset pipeline.
+"""AI Room Asset Kit - Blender side of the AI Room asset pipeline.
 
 The kit keeps one contract: a recipe JSON lists the steps that turn a source
 model into a package-ready GLB. The same code powers the Blender UI panel and
@@ -6,7 +6,7 @@ the headless runner (`tools/blender/run_recipe.py`), so an asset produced in
 the editor and one produced by CI cannot drift apart.
 
 Design rules:
-- Metric scale, +Y up on export. AIRoom scenes are metres.
+- Metric scale, +Y up on export. AI Room scenes are metres.
 - Geometry gets real bevels and weighted normals; flat box edges are what make
   procedural rooms read as grey boxes.
 - Materials stay Principled BSDF. The glTF exporter maps them directly to PBR,
@@ -20,12 +20,12 @@ import bmesh
 import bpy
 
 bl_info = {
-    "name": "AIRoom Asset Kit",
+    "name": "AI Room Asset Kit",
     "author": "AIRoom",
     "version": (0, 1, 0),
     "blender": (4, 2, 0),
-    "location": "View3D > Sidebar > AIRoom",
-    "description": "Prepare GLB assets for AIRoom packages",
+    "location": "View3D > Sidebar > AI Room",
+    "description": "Prepare GLB assets for AI Room packages",
     "category": "Import-Export",
 }
 
@@ -99,7 +99,7 @@ def prepare_object(obj, bevel_width=0.004, bevel_segments=2, angle_deg=35.0,
     weld_vertices(obj, weld_distance)
 
     if bevel_width > 0.0:
-        bevel = obj.modifiers.new("AIRoom Bevel", "BEVEL")
+        bevel = obj.modifiers.new("AI Room Bevel", "BEVEL")
         bevel.width = bevel_width
         bevel.segments = bevel_segments
         bevel.limit_method = "ANGLE"
@@ -113,7 +113,7 @@ def prepare_object(obj, bevel_width=0.004, bevel_segments=2, angle_deg=35.0,
     if smooth_angle > 0.0:
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth_angle))
 
-    weighted = obj.modifiers.new("AIRoom Weighted Normal", "WEIGHTED_NORMAL")
+    weighted = obj.modifiers.new("AI Room Weighted Normal", "WEIGHTED_NORMAL")
     weighted.keep_sharp = True
     weighted.weight = 50
     bpy.ops.object.modifier_apply(modifier=weighted.name)
@@ -316,10 +316,10 @@ class AIROOM_OT_export(bpy.types.Operator):
 
 
 class AIROOM_PT_panel(bpy.types.Panel):
-    bl_label = "AIRoom Asset Kit"
+    bl_label = "AI Room Asset Kit"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "AIRoom"
+    bl_category = "AI Room"
 
     def draw(self, context):
         layout = self.layout

@@ -26,7 +26,7 @@ namespace AIRoom.Tests
         // Everything else in a UI file must come from the catalogs.
         private static readonly HashSet<string> AllowedLiterals = new HashSet<string>(StringComparer.Ordinal)
         {
-            "AIRoom", "AIRoom Studio", "0", "0.1.0", "—", " ", "?", "+", "◈", "Ctrl K",
+            "AI Room", "AI Room Studio", "0", "0.1.0", "—", " ", "?", "+", "◈", "Ctrl K",
             "HIERARCHY", "GAME VIEW", "INSPECTOR", "— fps",
             "0.1 m", "0.25 m", "0.5 m", "30", "60", "90", "120", "144",
             // Graphics option scales are numbers and API names, identical in every language.
@@ -83,6 +83,33 @@ namespace AIRoom.Tests
                         language + " placeholder mismatch for " + entry.Key +
                         ": expected {" + string.Join(", ", expected.OrderBy(p => p, StringComparer.Ordinal)) +
                         "} but found {" + string.Join(", ", actual.OrderBy(p => p, StringComparer.Ordinal)) + "}");
+                }
+            }
+        }
+
+        [Spec("X-I18N-04", "Visible product branding uses the spaced AI Room name")]
+        public void VisibleBrandUsesSpacedName()
+        {
+            string[] visibleBrandKeys =
+            {
+                "dialog.importTitle", "dialog.importFilter", "toast.returned", "editor.windowTitle",
+                "editor.menu.aboutStudio", "editor.export.title", "editor.export.filter",
+                "editor.dialog.aboutTitle", "editor.dialog.aboutBody", "player.error.noPackage",
+                "player.wallpaper.tooltip",
+            };
+
+            foreach (string language in Languages)
+            {
+                var catalog = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    Fx.ReadRepoFile("src", "AIRoom.Shell", "Localization", language, "Strings.json"));
+                Assert.NotNull(catalog, "could not parse the shell catalog for " + language);
+
+                foreach (string key in visibleBrandKeys)
+                {
+                    string value = catalog[key];
+                    Assert.Contains(value, "AI Room", language + " " + key);
+                    Assert.NotContains(value, "AIRoom", language + " " + key);
+                    Assert.NotContains(value, "AI-Room", language + " " + key);
                 }
             }
         }

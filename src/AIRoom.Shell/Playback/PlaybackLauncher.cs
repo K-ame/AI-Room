@@ -685,7 +685,7 @@ namespace AIRoom.Shell.Playback
             if (!IsInside(packageRoot, roomFull))
                 throw new PlaybackLaunchException(PlaybackText.T("playback.entryOutside"));
 
-            string safeTitle = string.IsNullOrEmpty(title) ? "AIRoom" : title;
+            string safeTitle = string.IsNullOrEmpty(title) ? "AI Room" : title;
             return StartSession(safeTitle, packageRoot, roomFull, "playtest-" + SafeName(safeTitle),
                 paths, "window", settings, roomId, true, onFailed, onReady, onExit);
         }
