@@ -20,6 +20,8 @@ namespace AIRoom.Shell.Editor
     public partial class EditorWindow
     {
         private EditorPipe _authorPipe;
+        private ProjectModels _models;
+        private ProjectModels Models => _models ??= new ProjectModels(_project.Directory);
         internal bool StartWithAuthoring { get; set; }
 
         private void AuthorLink_Click(object sender, RoutedEventArgs e)
@@ -82,6 +84,11 @@ namespace AIRoom.Shell.Editor
                     return new { Selected = _selectionKey };
                 case "capture":
                     return CaptureLayout(command.Camera);
+                case "asset":
+                    if (!ScenePaths.IsSafeModel(command.Asset) || !_project.Assets.Contains(command.Asset))
+                        throw new ArgumentException("Use a model path from the current project inventory.");
+                    var model = Models.Get(command.Asset);
+                    return new { command.Asset, command.Node, model.Issue, model.Nodes, Bounds = model.Bounds(command.Node) };
                 case "import":
                     return ImportFromInbox(command.Asset);
                 case "save":

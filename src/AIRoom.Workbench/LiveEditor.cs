@@ -18,6 +18,7 @@ public sealed class EditorCommand
     public bool Focus { get; set; }
     public string Camera { get; set; }
     public string Asset { get; set; }
+    public string Node { get; set; }
     public string Verb { get; set; }
     public string Target { get; set; }
 }
@@ -79,6 +80,7 @@ public sealed class LiveEditor
                 case "rehearse":
                     return Reply(Rehearsal.Run(_document.Snapshot(), request.Verb, request.Target));
                 case "capture":
+                case "asset":
                 case "select":
                     break;
                 case "apply":

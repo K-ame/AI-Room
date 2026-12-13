@@ -31,6 +31,7 @@ namespace AIRoom.Mcp
             ["create"] = ("Create a blank project at the configured missing directory. Never replaces a project.", new[] { "id", "title", "author?" }),
             ["inspect"] = ("Open or attach to the editor. Read the live room, scene, asset list, validation, selection and revision.", Array.Empty<string>()),
             ["catalog"] = ("List valid edit operations and their required fields.", Array.Empty<string>()),
+            ["asset"] = ("Read a project glTF/GLB asset's node paths and triangle counts. Get local bounds in metres for a node or the whole asset.", new[] { "asset", "node?" }),
             ["apply"] = ("Apply a plan directly in one undo step. Use dry_run to simulate it without committing.", new[] { "revision", "plan", "dry_run?" }),
             ["select"] = ("Select an editor key such as inst:id, obj:id, cam:id, light:id, zone:id, anchor:id/seat, cue:id, perf:id or env.", new[] { "selection", "focus?" }),
             ["capture"] = ("Render the unsaved layout from a camera and return a PNG. Defaults to the primary camera.", new[] { "camera?" }),

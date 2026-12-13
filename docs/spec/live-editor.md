@@ -36,4 +36,8 @@ Start `airoom-mcp --editor <project-directory> --shell <path-to-airoom.exe>`. Th
 
 Start a new project with editor_create, then call editor_inspect and editor_catalog. Stage external models in the project's .airoom-editor/inbox directory and use editor_import. Build an edit plan from the catalog. Submit editor_apply with the revision from the latest response. Use editor_select, editor_capture, editor_validate and editor_rehearse to inspect your work. Correct issues with subsequent edits. Finish with editor_save or editor_export. A capture returns both a path and a PNG content block. editor_undo, editor_redo and editor_close control the current window.
 
+Use `editor_asset` (CLI action `asset`) with the imported project-relative `asset` path and optional `node`. The result lists active scene node paths and subtree triangle counts. When readable geometry is available it includes local `bounds.min` and `bounds.max` XYZ arrays in metres. A selected subtree starts at that node's own transform, with the same X reflection as the layout view. Missing bounds indicate that the selection has no readable mesh. Check the returned node list and any `issue` before placing the model.
+
+The static layout reader handles GLB 2.0 and embedded base64 glTF triangle meshes up to 32 MiB per file, 250,000 distinct positions and 500,000 placed triangles per asset. It reads base colour factors. It does not fetch external buffers or apply textures, skins, morph animation or runtime shading. Sparse and compressed geometry can require a separate preview mesh.
+
 Standard streams are UTF-8. The client running the server chooses the model. No model credentials are read by the editor protocol.

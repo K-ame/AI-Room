@@ -60,6 +60,10 @@ try {
     Copy-Item -LiteralPath (Join-Path $repo 'samples/projects/studio_01') -Destination $project -Recurse
     $info = Start-TestEditor
     Assert-EditorResult ($info.result.room.id -eq 'studio_01' -and !$info.dirty) 'initial document'
+    $kit = Invoke-EditorCommand asset @{asset = 'assets/studio_kit.gltf'; node = 'StudioKit/Desk'}
+    Assert-EditorResult (($kit.result.nodes.path -contains 'StudioKit/Desk') -and !$kit.result.bounds -and
+        $kit.revision -eq $info.revision) 'placeholder geometry, no revision change'
+    $null = Invoke-EditorCommand asset @{asset = '../studio_kit.gltf'} 'invalid_argument'
     $null = Invoke-EditorCommand select @{selection = 'inst:cup_01'; focus = $true}
     $initial = $script:revision
     $test = Invoke-EditorCommand rehearse @{verb = 'drink'}
