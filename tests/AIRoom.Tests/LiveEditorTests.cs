@@ -82,6 +82,22 @@ namespace AIRoom.Tests
             Assert.Equal(0, calls);
         }
 
+        [Spec("E-CAPTURE-01", "High-resolution images stay within a 4K buffer and keep the default aspect")]
+        public void FrameBounds()
+        {
+            var live = new LiveEditor(Open(), surface: cmd => new { cmd.Width, cmd.Height });
+            var defaults = live.Execute(new JsonObject { ["action"] = "capture" });
+            Assert.Equal(960, (int)defaults["result"]["width"]);
+            Assert.Equal(540, (int)defaults["result"]["height"]);
+            var large = live.Execute(new JsonObject { ["action"] = "capture", ["width"] = 3840 });
+            Assert.Equal(2160, (int)large["result"]["height"]);
+            var portrait = live.Execute(new JsonObject { ["action"] = "capture", ["width"] = 1080, ["height"] = 1920 });
+            Assert.Equal(1920, (int)portrait["result"]["height"]);
+            Assert.False((bool)live.Execute(new JsonObject { ["action"] = "capture", ["width"] = 5000 })["ok"]);
+            Assert.False((bool)live.Execute(new JsonObject { ["action"] = "capture", ["height"] = -2 })["ok"]);
+            Assert.False((bool)live.Execute(new JsonObject { ["action"] = "inspect", ["height"] = 320 })["ok"]);
+        }
+
         [Spec("E-AVATAR-05", "Avatar reads are safe without a revision and writes cannot race the human editor")]
         public void Avatars()
         {

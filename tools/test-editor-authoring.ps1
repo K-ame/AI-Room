@@ -163,6 +163,9 @@ try {
         }
     } finally { $image.Dispose() }
 
+    $large = Invoke-Author 'capture' @{width=1920}
+    Assert-Author ($large.width -eq 1920 -and $large.height -eq 1080) 'larger camera output'
+
     $null = Invoke-Author 'import' @{source='Alpha.vrm'}
     $second = (Invoke-Author 'import' @{source='Beta.vrm'}).asset
     $item = Invoke-Author 'asset' @{asset=$second}

@@ -113,7 +113,7 @@ namespace AIRoom.Shell.Editor
                     if (command.Focus) FocusSelection();
                     return new { Selected = _selectionKey };
                 case "capture":
-                    return CaptureLayout(command.Camera);
+                    return CaptureLayout(command.Camera, command.Width.Value, command.Height.Value);
                 case "avatar":
                 case "credits":
                     return ChangeAvatar(command.Asset, command.Action == "credits");
@@ -212,12 +212,12 @@ namespace AIRoom.Shell.Editor
             return _project.Avatars.Inspect();
         }
 
-        private object CaptureLayout(string cameraId)
+        private object CaptureLayout(string cameraId, int width, int height)
         {
             var camera = cameraId == null ? _document.Room.PrimaryCamera() : FindCamera(cameraId);
             if (cameraId != null && camera == null) throw new ArgumentException("Unknown camera id.");
             // Render the current document directly, without waiting for Unity or changing the author's camera.
-            var view = new SceneViewport { Width = 960, Height = 540 };
+            var view = new SceneViewport { Width = width, Height = height };
             view.SetShowGrid(false);
             view.SetShowOverlays(false);
             view.SetProject(_document, Models);
@@ -225,7 +225,7 @@ namespace AIRoom.Shell.Editor
             view.Measure(new Size(960, 540));
             view.Arrange(new Rect(0, 0, 960, 540));
             view.UpdateLayout();
-            var image = new RenderTargetBitmap(960, 540, 96, 96, PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             image.Render(view);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(image));
@@ -233,7 +233,7 @@ namespace AIRoom.Shell.Editor
             using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) png.Save(output);
             return new
             {
-                Path = path, Camera = camera?.Id, Renderer = "layout", Width = 960, Height = 540,
+                Path = path, Camera = camera?.Id, Renderer = "layout", Width = width, Height = height,
                 view.MeshInstances, view.ProxyInstances
             };
         }

@@ -18,6 +18,8 @@ public sealed class EditorCommand
     public string Selection { get; set; }
     public bool Focus { get; set; }
     public string Camera { get; set; }
+    public int? Width { get; set; }
+    public int? Height { get; set; }
     public string Asset { get; set; }
     public string Inbox { get; set; }
     public ModelPart[] Parts { get; set; }
@@ -74,6 +76,14 @@ public sealed class LiveEditor
             if (request.Action != "apply" && (request.DryRun || request.Plan != null))
                 return Reply(error: "unexpected_plan");
 
+            if (request.Action == "capture")
+            {
+                if (request.Width is < 128 or > 3840 || request.Height is < 72 or > 2160)
+                    return Reply(error: "invalid_size", message: "Use a width of 128–3840 and height of 72–2160 pixels.");
+                request.Width ??= request.Height.HasValue ? (request.Height.Value * 16 + 4) / 9 : 960;
+                request.Height ??= (request.Width.Value * 9 + 8) / 16;
+            }
+            else if (request.Width.HasValue || request.Height.HasValue) return Reply(error: "unexpected_size");
             if (request.Inbox != null && request.Action != "import") return Reply(error: "unexpected_inbox");
 
             switch (request.Action)
