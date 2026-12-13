@@ -145,5 +145,56 @@ namespace AIRoom.Tests
             Assert.Equal((string)fresh["revision"], (string)blocked["revision"]);
             Assert.Equal("empty", (string)fresh["result"]["after"]["fill"]);
         }
+        [Spec("E-LIVE-13", "operation discovery exposes nested fields, correct optional inputs and audio alternatives")]
+        public void Discover()
+        {
+            var editor = new LiveEditor(Open());
+            JsonNode Details(string op) => editor.Execute(new JsonObject { ["action"] = "catalog", ["op"] = op });
+            var operations = editor.Execute(new JsonObject { ["action"] = "catalog" })["result"]["operations"].AsArray();
+            foreach (var entry in operations)
+            {
+                var details = Details((string)entry["op"]);
+                Assert.True((bool)details["ok"], details.ToJsonString());
+                var shape = details["result"]["input_schema"];
+                Assert.Equal((string)entry["op"], (string)shape["properties"]["op"]["const"]);
+                foreach (var key in entry["required"].AsArray())
+                    Assert.NotNull(shape["properties"][(string)key]);
+            }
+            var add = Details("add_object_with_instance")["result"]["input_schema"]["properties"];
+            Assert.NotNull(add["object"]["properties"]["anchors"]["items"]["properties"]["facing"]);
+            Assert.Equal(3, (int)add["instance"]["properties"]["rot_euler_deg"]["minItems"]);
+            Assert.NotNull(Details("reparent")["result"]["input_schema"]["properties"]["parent_id"]);
+            Assert.Equal(2, Details("add_audio")["result"]["input_schema"]["oneOf"].AsArray().Count);
+            Assert.False((bool)Details("invented")["ok"]);
+        }
+
+        [Spec("E-LIVE-14", "external authors can change and clear a model role with ordinary undo")]
+        public void InstanceRole()
+        {
+            var doc = Open();
+            var editor = new LiveEditor(doc);
+            string Role() => doc.Scene.Instances.Single(i => i.Id == "desk_main").Role;
+            JsonObject SetRole(string role) => editor.Execute(new JsonObject
+            {
+                ["action"] = "apply", ["revision"] = editor.Revision,
+                ["plan"] = new JsonObject
+                {
+                    ["schema"] = "airoom.edit-plan/0.1", ["operations"] = new JsonArray
+                    {
+                        new JsonObject { ["op"] = "set_instance_role", ["id"] = "desk_main", ["role"] = role }
+                    }
+                }
+            });
+            Assert.True((bool)SetRole("floor")["ok"]);
+            Assert.Equal("floor", Role());
+            Assert.False((bool)SetRole("made_up")["ok"]);
+            Assert.Equal("floor", Role());
+            Assert.True((bool)SetRole("")["ok"]);
+            Assert.Null(Role());
+            doc.Undo();
+            Assert.Equal("floor", Role());
+            doc.Undo();
+            Assert.Null(Role());
+        }
     }
 }

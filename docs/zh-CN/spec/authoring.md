@@ -87,6 +87,7 @@ airoom-edit play --package <dir> [其余选项同上]
 | `remove_instance` | `id` | `RemoveInstance` | 删除未被引用的实例 |
 | `set_transform` | `id`、`pos`、`rot_euler_deg`、`scale` | `SetTransform` | 三个数组各三个浮点数 |
 | `set_visible` | `id`、`visible` | `SetVisible` | `visible` 为布尔值 |
+| `set_instance_role` | `id`、`role` | `SetInstanceRole` | 设置为 `room_shell` 或 `floor`，空字符串清除角色 |
 | `set_object_node` | `object_id` | `SetObjectNode` | `node_id` 可选；空表示解绑 |
 | `reparent` | `id` | `Reparent` | `parent_id` 可选；空表示根 |
 | `set_material_override` | `id`、`material_overrides` | `SetMaterialOverride` | 整体替换材质覆盖 |
@@ -278,6 +279,6 @@ airoom-edit play --package <dir> [其余选项同上]
 ## 10. 验收
 
 - `--strict --filter E-AI-` 与 `--filter E-CLI-` 通过。
-- `airoom-edit ops` 输出 39 个操作，字段与 §4 一致。
+- `airoom-edit ops` 输出 40 个操作。用 `--op <操作名>` 查看嵌套字段的输入格式。
 - 手动：对一个临时项目 `apply` 一个含 3 个操作的计划 → 文件变化、结果 `ok`；`--dry-run` 不改文件；在编辑器打开项目时 `apply` → `project_locked`；编辑器自己打开被锁项目 → 显示“项目已在另一处打开”。
 - 手动：`export` → `install` → `play --seconds 10`，结果 `ready` 为 true、`stopped` 为 `duration`，退出码 0；全程不需要点 UI。

@@ -27,7 +27,7 @@ namespace AIRoom.Edit
             "Usage:\n" +
             "  airoom-edit create --project <new-dir> --id <package-id> --title <title> [--author <name>]\n" +
             "  airoom-edit live --project <dir> <action> [--request <file|->] [--revision <revision>]\n" +
-            "  airoom-edit ops\n" +
+            "  airoom-edit ops [--op <operation>]\n" +
             "  airoom-edit apply --project <dir> --plan <file> [--dry-run] [--allow-invalid]\n" +
             "  airoom-edit export --project <dir> --out <file>\n" +
             "  airoom-edit install <package> [--library <dir>]\n" +
@@ -143,23 +143,20 @@ namespace AIRoom.Edit
 
         private static int Ops(string[] args)
         {
-            if (args.Length > 1)
+            if (args.Length == 2 && IsHelp(args[1]))
             {
-                if (IsHelp(args[1]))
-                {
-                    WriteHelp();
-                    return ExitOk;
-                }
-                return Usage("ops takes no arguments: " + args[1]);
+                WriteHelp();
+                return ExitOk;
             }
-
-            var output = new OpsOutput
+            if (args.Length != 1 && (args.Length != 3 || args[1] != "--op"))
+                return Usage("ops accepts an optional --op <operation>");
+            try
             {
-                Schema = AuthoringPlan.SchemaId,
-                Operations = AuthoringCatalog.Describe()
-            };
-            Console.Out.WriteLine(JsonSerializer.Serialize(output, EditJson.Compact));
-            return ExitOk;
+                var output = EditorCatalog.Describe(args.Length == 3 ? args[2] : null);
+                Console.Out.WriteLine(JsonSerializer.Serialize(output, EditJson.Compact));
+                return ExitOk;
+            }
+            catch (ArgumentException ex) { return Usage(ex.Message); }
         }
 
         private static int Apply(string[] args)
@@ -456,12 +453,6 @@ namespace AIRoom.Edit
         {
             return string.Equals(arg, "--help", StringComparison.Ordinal) ||
                    string.Equals(arg, "-h", StringComparison.Ordinal);
-        }
-
-        private sealed class OpsOutput
-        {
-            public string Schema { get; set; }
-            public List<AuthoringOperationInfo> Operations { get; set; }
         }
 
         /// <summary>Usage and plan-read failures that are not tied to an apply, export, install or play result.</summary>

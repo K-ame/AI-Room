@@ -36,6 +36,8 @@ Captures list the submitted `mesh_instances` and `proxy_instances` by scene id. 
 
 ## External AI over stdio
 
+Calling `editor_catalog` with no arguments lists the operations. Pass `{"op":"add_object_with_instance"}` for the input schema and usage notes of one operation. The same lookup works offline with `airoom-edit ops --op add_object_with_instance`. A schema describes the shape of an operation. Use `editor_apply` with `dry_run` to check semantic constraints against the open document.
+
 Start `airoom-mcp --editor <project-directory> --shell <path-to-airoom.exe>`. This profile exposes only editor tools. It accepts both the repository's discovery handshake and clients that begin with initialize. The original resident mode is unchanged. Omit --shell to attach only. With --shell, editor_inspect starts the editor if needed. The configured executable and project cannot be changed through tool arguments. Use --offscreen for unattended tests.
 
 Start a new project with editor_create, then call editor_inspect and editor_catalog. Stage external models in the project's .airoom-editor/inbox directory and use editor_import. Build an edit plan from the catalog. Submit editor_apply with the revision from the latest response. Use editor_select, editor_capture, editor_validate and editor_rehearse to inspect your work. Correct issues with subsequent edits. Finish with editor_save or editor_export. A capture returns both a path and a PNG content block. editor_undo, editor_redo and editor_close control the current window.

@@ -19,6 +19,7 @@ public sealed class EditorCommand
     public string Camera { get; set; }
     public string Asset { get; set; }
     public string Node { get; set; }
+    public string Op { get; set; }
     public string Verb { get; set; }
     public string Target { get; set; }
     public StudioRig Rig { get; set; }
@@ -76,7 +77,7 @@ public sealed class LiveEditor
                         Validation = _document.Validate()
                     });
                 case "catalog":
-                    return Reply(new { Schema = AuthoringPlan.SchemaId, Operations = AuthoringCatalog.Describe() });
+                    return Reply(EditorCatalog.Describe(request.Op));
                 case "validate":
                     return Reply(_document.Validate());
                 case "rehearse":

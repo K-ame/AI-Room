@@ -87,6 +87,7 @@ airoom-edit play --package <dir> [other options as above]
 | `remove_instance` | `id` | `RemoveInstance` | Deletes an unreferenced instance |
 | `set_transform` | `id`, `pos`, `rot_euler_deg`, `scale` | `SetTransform` | Each of the three arrays contains three floats |
 | `set_visible` | `id`, `visible` | `SetVisible` | `visible` is a boolean |
+| `set_instance_role` | `id`, `role` | `SetInstanceRole` | `room_shell`, `floor`, or an empty string to clear |
 | `set_object_node` | `object_id` | `SetObjectNode` | `node_id` is optional; empty means unbind |
 | `reparent` | `id` | `Reparent` | `parent_id` is optional; empty means root |
 | `set_material_override` | `id`, `material_overrides` | `SetMaterialOverride` | Replaces material overrides wholesale |
@@ -278,6 +279,6 @@ Additional error codes:
 ## 10. Acceptance
 
 - `--strict --filter E-AI-` and `--filter E-CLI-` pass.
-- `airoom-edit ops` outputs 39 operations, with fields consistent with §4.
+- `airoom-edit ops` outputs 40 operations. Pass `--op <operation>` for the nested input schema.
 - Manual: `apply` a plan containing 3 operations to a temporary project → files change and the result is `ok`; `--dry-run` does not modify files; `apply` while the editor has the project open → `project_locked`; the editor itself opening a locked project → shows "The project is already open elsewhere".
 - Manual: `export` → `install` → `play --seconds 10`; the result has `ready` true and `stopped` `duration`, exit code 0; no UI interaction is needed throughout.

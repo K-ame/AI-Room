@@ -239,6 +239,7 @@ namespace AIRoom.Tests
                 ["set_object_node"] = new[] { "object_id" },
                 ["reparent"] = new[] { "id" },
                 ["set_material_override"] = new[] { "id", "material_overrides" },
+                ["set_instance_role"] = new[] { "id", "role" },
                 ["add_light"] = new[] { "light" },
                 ["set_light"] = new[] { "light" },
                 ["remove_light"] = new[] { "id" },
@@ -255,7 +256,7 @@ namespace AIRoom.Tests
             };
 
             var actual = AuthoringCatalog.Describe();
-            Assert.Equal(39, actual.Count);
+            Assert.Equal(40, actual.Count);
             Assert.Equal(expected.Count, actual.Count);
 
             foreach (var info in actual)

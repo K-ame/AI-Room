@@ -197,6 +197,10 @@ namespace AIRoom.Editing.Authoring
                 (doc, op) => doc.Execute(new SetVisible(op.Id, op.Visible.Value)),
                 Req("id", op => op.Id), Req("visible", op => op.Visible));
 
+            Add(entries, "set_instance_role", "Mark a scene instance as room_shell or floor. An empty role clears it.",
+                (doc, op) => doc.Execute(new SetInstanceRole(op.Id, op.Role)),
+                Req("id", op => op.Id), Req("role", op => op.Role, true));
+
             Add(entries, "set_object_node", "Bind an object to a scene instance; an empty node_id unbinds.",
                 (doc, op) => doc.Execute(new SetObjectNode(op.ObjectId, EmptyToNull(op.NodeId))),
                 Req("object_id", op => op.ObjectId));
