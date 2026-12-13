@@ -43,8 +43,16 @@ namespace AIRoom.Packaging
         {
             try
             {
-                _stream = stream ?? throw new ArgumentNullException(nameof(stream));
-                _leaveOpen = true;
+                if (stream == null) throw new ArgumentNullException(nameof(stream));
+                // ZipArchive also buffers non-seekable sources. Own that buffer here
+                // so the same directory bytes are available for the stored-size check.
+                _leaveOpen = stream.CanSeek;
+                _stream = _leaveOpen ? stream : new MemoryStream();
+                if (!_leaveOpen)
+                {
+                    stream.CopyTo(_stream);
+                    _stream.Position = 0;
+                }
                 _archive = new ZipArchive(_stream, ZipArchiveMode.Read, true);
             }
             catch (Exception ex)
@@ -136,6 +144,7 @@ namespace AIRoom.Packaging
         {
             try
             {
+                ZipStoredSizes.Validate(_stream, _archive.Entries);
                 foreach (var entry in _archive.Entries)
                 {
                     string path = entry.FullName;

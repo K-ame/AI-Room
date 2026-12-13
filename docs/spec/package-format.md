@@ -92,6 +92,7 @@ Default limits `PackageLimits`: package file ≤ 512 MiB; total size after extra
 | Number | Rule | Reason code |
 | --- | --- | --- |
 | R-PKG-0 | The package itself must be readable as a zip (not corrupt, truncated, or not a zip at all). This is reported by `ZipPackageSource`/`PackageReader` when opening, so `PackageValidator` never sees an unreadable package | `package_unreadable` |
+| R-PKG-0a | For an unencrypted stored entry (method 0), the two central-directory sizes must agree even when a runtime limits the read stream to the declared length. Deflated entries can legitimately grow. | `package_unreadable` |
 | R-PKG-1 | `manifest.airoom.json` must exist; it must be valid JSON and parse into `PackageManifest`; its size must not exceed `MaxJsonBytes` | `manifest_missing` / `manifest_invalid` / `too_large` |
 | R-PKG-2 | Paths must be safe: no `..` segments, no leading `/`, no `\`, no drive letters, no empty segments (`a//b`), no control characters, not too long. **Includes directory entries** | `unsafe_path` |
 | R-PKG-3 | Symbolic links are not allowed | `symlink` |

@@ -212,11 +212,34 @@ namespace AIRoom.Tests
                 var forgedPath = Path.Combine(dir, "forged-size.airoom");
                 File.WriteAllBytes(forgedPath, forged);
                 Issues.Has(PackageReader.ValidateArchive(forgedPath, ZipPkg.Json), PackageIssueCodes.PackageUnreadable);
+                using var source = new MemoryStream(forged);
+                var error = Assert.Throws<PackageException>(() => new ZipPackageSource(source).Dispose());
+                Assert.Equal(PackageIssueCodes.PackageUnreadable, error.Code);
+                Assert.True(source.CanRead);
             }
             finally
             {
                 Temp.Delete(dir);
             }
+        }
+
+        [Spec("PZ-ZIP-04", "a deflated entry larger than its payload is valid, including with a ZIP comment")]
+        public void LargerDeflate()
+        {
+            var dir = Temp.Dir();
+            try
+            {
+                var zip = Path.Combine(dir, "compressed.airoom");
+                ZipPkg.Write(zip, ZipPkg.Manifest(), ZipPkg.Files());
+                using (var archive = ZipFile.Open(zip, ZipArchiveMode.Update))
+                {
+                    var notes = archive.GetEntry("assets/notes.md");
+                    Assert.True(notes.CompressedLength > notes.Length);
+                    archive.Comment = "A short comment";
+                }
+                Assert.Equal(0, PackageReader.ValidateArchive(zip, ZipPkg.Json).Count);
+            }
+            finally { Temp.Delete(dir); }
         }
 
         [Spec("PZ-LIB-01", "a failed install leaves no package directory or index entry (section 9)")]
