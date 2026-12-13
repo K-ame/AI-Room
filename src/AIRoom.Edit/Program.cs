@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
 using AIRoom.Editing.Authoring;
 using AIRoom.Workbench;
 
@@ -24,6 +26,7 @@ namespace AIRoom.Edit
             "\n" +
             "Usage:\n" +
             "  airoom-edit create --project <new-dir> --id <package-id> --title <title> [--author <name>]\n" +
+            "  airoom-edit live --project <dir> <action> [--request <file|->] [--revision <revision>]\n" +
             "  airoom-edit ops\n" +
             "  airoom-edit apply --project <dir> --plan <file> [--dry-run] [--allow-invalid]\n" +
             "  airoom-edit export --project <dir> --out <file>\n" +
@@ -60,7 +63,7 @@ namespace AIRoom.Edit
 
         private static int Run(string[] args)
         {
-            if (args.Length == 0) return Usage("a command is required: create | ops | apply | export | install | play");
+            if (args.Length == 0) return Usage("a command is required: create | live | ops | apply | export | install | play");
             string command = args[0];
             if (IsHelp(command))
             {
@@ -68,6 +71,7 @@ namespace AIRoom.Edit
                 return ExitOk;
             }
 
+            if (command == "live") return Live(args);
             if (command == "create") return Create(args);
             if (string.Equals(command, "ops", StringComparison.Ordinal)) return Ops(args);
             if (string.Equals(command, "apply", StringComparison.Ordinal)) return Apply(args);
@@ -75,6 +79,39 @@ namespace AIRoom.Edit
             if (string.Equals(command, "install", StringComparison.Ordinal)) return Install(args);
             if (string.Equals(command, "play", StringComparison.Ordinal)) return Play(args);
             return Usage("unknown command: " + command);
+        }
+
+        private static int Live(string[] args)
+        {
+            string project = null, action = null, path = null, revision = null;
+            for (int i = 1; i < args.Length; i++)
+            {
+                var arg = args[i];
+                if (IsHelp(arg)) { WriteHelp(); return ExitOk; }
+                if (arg == "--project" && TakeValue(args, ref i, out project)) continue;
+                if (arg == "--request" && TakeValue(args, ref i, out path)) continue;
+                if (arg == "--revision" && TakeValue(args, ref i, out revision)) continue;
+                if (arg.StartsWith("-", StringComparison.Ordinal) || action != null)
+                    return Usage("unexpected argument: " + arg);
+                action = arg;
+            }
+            if (project == null || action == null) return Usage("live requires --project and an action");
+            try
+            {
+                var input = path == null ? new JsonObject() : JsonSerializer.Deserialize<JsonObject>(
+                    path == "-" ? Console.In.ReadToEnd() : File.ReadAllText(path), LiveEditor.Json);
+                if (input == null || !input.TryAdd("action", action) ||
+                    revision != null && !input.TryAdd("revision", revision))
+                    return Usage("specify the action and revision only once");
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(65));
+                var response = EditorPipe.SendAsync(project, input, stop.Token).GetAwaiter().GetResult();
+                WriteResult(response);
+                return response["ok"]?.GetValue<bool>() == true ? ExitOk : ExitRejected;
+            }
+            catch (TimeoutException) { return Rejected("editor_offline", "Open airoom --ai-project <dir> first."); }
+            catch (OperationCanceledException) { return Rejected("editor_timeout", "Inspect the editor before retrying."); }
+            catch (JsonException ex) { return Rejected("invalid_request", ex.Message); }
+            catch (IOException ex) { return Rejected("io_error", ex.Message); }
         }
 
         private static int Create(string[] args)

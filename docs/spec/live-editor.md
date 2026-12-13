@@ -15,3 +15,9 @@ The resident and the authoring assistant have different authorities. The residen
 Every response names the open session revision, dirty bit, undo and redo availability and selection key. Inspect reads the in-memory room, scene, asset inventory and validation. Catalog returns the same operation vocabulary as the offline CLI. Apply, undo, redo, import, save, export and close require the current revision. Apply takes an edit plan with up to 512 operations. Dry runs never mutate history. Stale writers must inspect again. Select and capture address the editor surface. Closing with unsaved work is refused.
 
 Rehearse runs a private snapshot through World using a manual clock, returning the actual allowable targets, contact checkpoints and outcome. Omit the verb and target for automatic selection or name a specific activity or prop. No effect can reach the editor's initial state.
+
+## Local connection
+
+Use `airoom-edit live --project <dir> inspect` for an open session. Pass `--request -` to read a JSON argument object on standard input or name a file. The action is the positional command. Pass `--revision` or include revision in the object, never both. Standard output is one JSON response. A failed response exits 1.
+
+The editor listens on a current-user named pipe derived from the full project path. Each connection exchanges one length-prefixed UTF-8 request and one response, capped at 2 MiB and 16 MiB respectively. There is no network listener. Clients must inspect after a disconnect or timeout before retrying a mutation.
