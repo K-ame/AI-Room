@@ -165,6 +165,11 @@ try {
 
     $large = Invoke-Author 'capture' @{width=1920}
     Assert-Author ($large.width -eq 1920 -and $large.height -eq 1080) 'larger camera output'
+    $image = [Drawing.Bitmap]::new($large.path)
+    try {
+        $pixel = $image.GetPixel(1180,760)
+        Assert-Author ($pixel.A -eq 255 -and $pixel.R -gt 240 -and $pixel.G -gt 240 -and $pixel.B -lt 16) 'full capture surface'
+    } finally { $image.Dispose() }
 
     $null = Invoke-Author 'import' @{source='Alpha.vrm'}
     $second = (Invoke-Author 'import' @{source='Beta.vrm'}).asset

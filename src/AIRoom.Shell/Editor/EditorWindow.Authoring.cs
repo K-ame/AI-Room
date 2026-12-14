@@ -222,8 +222,8 @@ namespace AIRoom.Shell.Editor
             view.SetShowOverlays(false);
             view.SetProject(_document, Models);
             if (camera != null) view.PreviewCamera(camera);
-            view.Measure(new Size(960, 540));
-            view.Arrange(new Rect(0, 0, 960, 540));
+            view.Measure(new Size(width, height));
+            view.Arrange(new Rect(0, 0, width, height));
             view.UpdateLayout();
             var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             image.Render(view);
