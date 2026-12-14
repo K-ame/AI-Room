@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <RootNamespace>AIRoom.Core</RootNamespace>
     <AssemblyName>AIRoom.Core</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>AI Room contributors</Authors>
     <Description>AI Room World Core: engine-independent room model, activity scheduler and agent tool API.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

@@ -140,7 +140,7 @@
   "about.dataFolder": "数据目录",
   "about.status": "当前版本已接入层级、视口 Gizmo、组件式检查器、机位预览、.airoom 导出与试玩；安装后可在窗口、桌宠与桌面壁纸中播放。",
   "about.license": "Apache-2.0 · 本地库无网络 · 不执行包内代码",
-  "about.build": "0.1.0 · 桌面壳",
+  "about.build": "0.2.0 · 桌面壳",
   "badge.room": "房间",
   "badge.bundle": "合集",
   "badge.body": "角色",

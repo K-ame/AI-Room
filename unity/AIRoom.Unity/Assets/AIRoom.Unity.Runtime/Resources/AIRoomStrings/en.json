@@ -140,7 +140,7 @@
   "about.dataFolder": "Data folder",
   "about.status": "This build includes hierarchy, viewport gizmos, the component inspector, camera preview, .airoom export and play-test; installed rooms play in the window, pet and desktop-wallpaper surfaces.",
   "about.license": "Apache-2.0 · Offline library · Never runs packaged code",
-  "about.build": "0.1.0 · Desktop shell",
+  "about.build": "0.2.0 · Desktop shell",
   "badge.room": "Room",
   "badge.bundle": "Bundle",
   "badge.body": "Character",

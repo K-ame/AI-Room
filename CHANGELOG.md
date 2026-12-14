@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-14)
+
+- Author a live Windows project from MCP or the CLI, with revision checks, batch undo, capture and export.
+- Import external assets, switch VRM avatars, check credits and inspect textured glTF/GLB geometry.
+- Rehearse interactions and inspect reach, contact and state changes without changing the initial scene.
+- The Windows editor bundle includes command-line tools. Unity playback requires a separately built player.
+
+## Earlier development notes
 
 ### Imported textures get mipmaps; material colours are sRGB (2026-11-12)
 - glTF carries no mip chain and glTFast's default import skips generating one, so every textured prop was sampled at full resolution no matter how far away it was. The sofa weave and floor planks beat against the pixel grid: stills showed moiré bands and live playback made the whole surface crawl. `SceneBuilder` now imports with `GenerateMipMaps` and anisotropic filtering 4. The room's fabrics and floor render clean in stills and stop shimmering in motion; 512² room textures add well under a second to package load.

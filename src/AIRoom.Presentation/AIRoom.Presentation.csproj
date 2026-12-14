@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <RootNamespace>AIRoom.Presentation</RootNamespace>
     <AssemblyName>AIRoom.Presentation</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>AI Room contributors</Authors>
     <Description>AI Room presentation layer: deterministic performance selection, cue matching and camera direction.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

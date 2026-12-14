@@ -41,7 +41,7 @@ namespace AIRoom.Mcp
         private const string ClientInfoKey = "io.modelcontextprotocol/clientInfo";
         private const string ServerInfoKey = "io.modelcontextprotocol/serverInfo";
         private const string ServerName = "airoom";
-        private const string ServerVersion = "0.1.0";
+        private const string ServerVersion = "0.2.0";
         private const long CacheTtlMs = 3600000;
 
         private const int ParseError = -32700;

@@ -140,7 +140,7 @@
   "about.dataFolder": "데이터 폴더",
   "about.status": "이 빌드에는 계층 구조, 뷰포트 기즈모, 컴포넌트 인스펙터, 카메라 미리보기, .airoom 내보내기, 플레이 테스트가 포함되어 있습니다. 설치한 방은 창, 데스크톱 펫, 데스크톱 배경화면에서 재생됩니다.",
   "about.license": "Apache-2.0 · 오프라인 라이브러리 · 패키지된 코드를 실행하지 않음",
-  "about.build": "0.1.0 · 데스크톱 셸",
+  "about.build": "0.2.0 · 데스크톱 셸",
   "badge.room": "룸",
   "badge.bundle": "번들",
   "badge.body": "캐릭터",

@@ -81,7 +81,7 @@ namespace AIRoom.Tests
             Assert.SequenceEqual(new[] { Rpc.ProtocolVersion }, r["result"]["supportedVersions"].AsArray().Select(x => (string)x));
             Assert.NotNull(r["result"]["capabilities"]["tools"]);
             Assert.Equal("airoom", (string)r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"]);
-            Assert.Equal("0.1.0", (string)r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"]);
+            Assert.Equal("0.2.0", (string)r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"]);
             Assert.True((int)r["result"]["ttlMs"] >= 0, "discover must be cacheable");
             Assert.Equal("public", (string)r["result"]["cacheScope"]);
 

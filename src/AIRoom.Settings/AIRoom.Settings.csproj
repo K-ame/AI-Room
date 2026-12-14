@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>AIRoom.Settings</RootNamespace>
     <AssemblyName>AIRoom.Settings</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>AI Room contributors</Authors>
     <Description>AI Room settings model: layering, project overrides, author declarations and binding resolution.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
